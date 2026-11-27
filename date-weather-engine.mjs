@@ -15,7 +15,7 @@ import { ymdToDn, dnToYmd, hval, QC_BITS, HOURLY_FROM, DAILY_QC, METRICS, aggreg
 export const POLICY_VERSION = "date-stats.2026-10-17.v1";
 export const STORY_VERSION = "date-story.2026-10-18.v2"; // v2: 같은 날 평균 대신 해마다의 횟수·극값·앞뒤 15일 통계로 쓴 이야기
 // v2(2026-10-18) 화면 모델: 해마다 이날(횟수·극값, 같은 날 평균 없음) + 앞뒤 15일 날씨 통계(31일 창). 배틀은 POLICY_VERSION 그대로
-export const DAY_VERSION = "date-day.2026-10-18.v2";
+export const DAY_VERSION = "date-day.2026-11-27.v3"; // v3: 직전 7일 평균 대비 당일 기온 변화(vsRecent)
 // 표시 정책(서비스 제안 기준이며 기상청 공식 통계 기준이 아님)
 export const SAMPLE_POLICY = {
   minReference: 1, // N 1~2: 개별값 + '참고 평균 · N개 해'(승패·강한 요약·분포 밴드 없음)
@@ -98,6 +98,110 @@ function dateState(res, from, last, today) {
 }
 const fin = (v) => (Number.isFinite(v) ? v : null);
 
+// 그 즈음(직전 N일) 대비: 당일 기온이 바로 앞 날들의 평균보다 얼마나 떨어졌거나 올랐는지.
+// 해마다 날짜가 바뀌는 특정일(수능·설날 등)과 고정 월·일 모두 같은 규칙. 계산은 반올림하지 않는다(화면·CSV 에서).
+export const VS_RECENT = { days: 7, minDays: 4, sudden: 3, field: "delta_avg" };
+const emptyVsRecent = (from = null, to = null) => ({
+  windowDays: VS_RECENT.days,
+  minValidDays: VS_RECENT.minDays,
+  from,
+  to,
+  n: { avg: 0, min: 0, max: 0 },
+  baseline_avg: null,
+  baseline_min: null,
+  baseline_max: null,
+  delta_avg: null,
+  delta_min: null,
+  delta_max: null,
+});
+// store 메모리 배열에서 D-7~D-1 을 한 번에 읽는다(연도마다 DB 를 치지 않음). 유효일이 minDays 미만이면 그 지표는 null.
+// dayValues 를 넘기면 당일 값은 그 객체를 쓰고(날짜 상태가 ok 가 아니면 전부 null 을 넘겨 편차를 비운다), 없으면 저장소에서 읽는다.
+export function vsRecentOf(store, solarDate, ctx = {}, dayValues = undefined) {
+  if (!solarDate || !store) return emptyVsRecent();
+  const dn = ymdToDn(solarDate);
+  if (!Number.isFinite(dn)) return emptyVsRecent();
+  const fromDn = dn - VS_RECENT.days;
+  const toDn = dn - 1;
+  const from = dnToYmd(fromDn);
+  const to = dnToYmd(toDn);
+  const acc = { avg: [], min: [], max: [] };
+  for (let d = fromDn; d <= toDn; d++) {
+    const i = d - store.base;
+    if (i < 0 || i >= store.n || store.present[i] !== 1) continue;
+    const ymd = dnToYmd(d);
+    if (ctx.dailyFrom && ymd < ctx.dailyFrom) continue;
+    if (ctx.dailyLast && ymd > ctx.dailyLast) continue;
+    if (ctx.today && ymd > ctx.today) continue;
+    for (const f of ["avg", "min", "max"]) {
+      const v = store[f][i];
+      if (Number.isFinite(v)) acc[f].push(v);
+    }
+  }
+  const mean = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const baseline = (arr) => (arr.length >= VS_RECENT.minDays ? mean(arr) : null);
+  const baseline_avg = baseline(acc.avg);
+  const baseline_min = baseline(acc.min);
+  const baseline_max = baseline(acc.max);
+  let day = dayValues;
+  if (day === undefined) {
+    const i = dn - store.base;
+    const present = i >= 0 && i < store.n && store.present[i] === 1;
+    day = { avg: present ? fin(store.avg[i]) : null, min: present ? fin(store.min[i]) : null, max: present ? fin(store.max[i]) : null };
+  }
+  const delta = (v, b) => (v != null && b != null ? v - b : null);
+  return {
+    windowDays: VS_RECENT.days,
+    minValidDays: VS_RECENT.minDays,
+    from,
+    to,
+    n: { avg: acc.avg.length, min: acc.min.length, max: acc.max.length },
+    baseline_avg,
+    baseline_min,
+    baseline_max,
+    delta_avg: delta(day?.avg ?? null, baseline_avg),
+    delta_min: delta(day?.min ?? null, baseline_min),
+    delta_max: delta(day?.max ?? null, baseline_max),
+  };
+}
+// points: [{ year, yearLabel, solarDate, values, vsRecent }]
+export function summarizeVsRecent(points, { field = VS_RECENT.field, sudden = VS_RECENT.sudden } = {}) {
+  const items = (points || []).filter((p) => p?.vsRecent && p.vsRecent[field] != null);
+  const n = items.length;
+  const share = (k) => (n ? (k / n) * 100 : null);
+  const yearsOf = (arr) => arr.map((p) => p.year);
+  const colder = items.filter((p) => p.vsRecent[field] < 0);
+  const warmer = items.filter((p) => p.vsRecent[field] > 0);
+  const suddenCold = items.filter((p) => p.vsRecent[field] <= -sudden);
+  const meanDelta = n ? items.reduce((a, p) => a + p.vsRecent[field], 0) / n : null;
+  const pickExt = (which) => {
+    const blank = { field, value: null, year: null, yearLabel: null, solarDate: null, baseline_avg: null, day_avg: null, baseline_min: null, day_min: null, years: [], tie: false };
+    if (!items.length) return blank;
+    const rv = (v) => Math.round(v * 10);
+    const best = which === "min" ? Math.min(...items.map((p) => p.vsRecent[field])) : Math.max(...items.map((p) => p.vsRecent[field]));
+    const hits = items.filter((p) => rv(p.vsRecent[field]) === rv(best));
+    const hit = hits[0];
+    return {
+      field, value: best,
+      year: hit.year, yearLabel: hit.yearLabel ?? null, solarDate: hit.solarDate ?? null,
+      baseline_avg: hit.vsRecent.baseline_avg, day_avg: hit.values?.avg ?? null,
+      baseline_min: hit.vsRecent.baseline_min, day_min: hit.values?.min ?? null,
+      years: hits.map((p) => p.year), tie: hits.length > 1,
+    };
+  };
+  return {
+    windowDays: VS_RECENT.days,
+    minValidDays: VS_RECENT.minDays,
+    field,
+    sudden,
+    n,
+    meanDelta,
+    colder: { k: colder.length, n, share: share(colder.length), years: yearsOf(colder) },
+    warmer: { k: warmer.length, n, share: share(warmer.length), years: yearsOf(warmer) },
+    suddenCold: { k: suddenCold.length, n, share: share(suddenCold.length), years: yearsOf(suddenCold), threshold: sudden },
+    extremes: { coldestDrop: pickExt("min"), warmestRise: pickExt("max") },
+  };
+}
+
 // 일자료 한 해: 값(없으면 null)과 항목별 상태
 export function dailyYear(store, res, ctx) {
   const state = dateState(res, ctx.dailyFrom, ctx.dailyLast, ctx.today);
@@ -105,6 +209,7 @@ export function dailyYear(store, res, ctx) {
   if (state !== "ok") {
     for (const k of Object.keys(DAILY_METRICS)) { out.values[k] = null; out.fieldStatus[k] = state; }
     out.values.nsnow = null;
+    out.vsRecent = vsRecentOf(store, res.solarDate, ctx, { avg: null, min: null, max: null });
     return out;
   }
   const i = ymdToDn(res.solarDate) - store.base;
@@ -117,6 +222,7 @@ export function dailyYear(store, res, ctx) {
   const dq = present && store.dq ? store.dq[i] : 0;
   for (const k of Object.keys(DAILY_METRICS)) out.fieldStatus[k] = v[k] != null ? "ok" : DAILY_QC[k] && dq & DAILY_QC[k] ? "qc" : "missing";
   out.rainNorm = !present ? "noRow" : v.rain == null ? "missing" : store.rainBlank[i] === 1 ? "blank0" : "value";
+  out.vsRecent = vsRecentOf(store, res.solarDate, ctx, v);
   return out;
 }
 
@@ -217,6 +323,7 @@ export function dateWeather({ spec, store, hs = null, ctx, years, selectedYears 
       out.daily.metrics[k] = k === "rain" ? rainSummary(items) : summarize(items, { digits: m.digits });
     }
     out.counts = yearCounts(rows);
+    out.vsRecent = summarizeVsRecent(rows.map((r) => ({ year: r.referenceYear, yearLabel: null, solarDate: r.solarDate, values: r.values, vsRecent: r.vsRecent })));
     out.around = aroundPart(store, resolved, ctx);
     out.selected = sel.map((r) => ({ ...dailyYear(store, r, ctx) }));
     out.aroundSelected = sel.length ? aroundYear(store, sel[0], ctx) : null;

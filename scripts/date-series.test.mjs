@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildDailyStore } from "../stats-engine.mjs";
 import { seriesOf, seriesName } from "../date-series-api.mjs";
+import { vsRecentOf, summarizeVsRecent, VS_RECENT } from "../date-weather-engine.mjs";
 import { seedRows } from "../calendar-events.mjs";
 import { resolveYear, parseDateSpec } from "../calendar-resolver.mjs";
 
@@ -171,4 +172,123 @@ test("종류·이름 구분과 제목 문구", () => {
   assert.equal(none.points.length, 0);
   assert.deepEqual(none.missingYears, [2024, 2025]);
   assert.equal(none.summary.max.n, 0);
+});
+
+
+test("그 즈음 대비: 직전 7일(D-7~D-1) 평균만 쓰고 당일·D-8 은 섞지 않는다", () => {
+  // 2025학년도 수능 2024-11-14. 직전 7일(11/7~11/13) 평균기온을 10으로, 당일과 8일 전은 99로 심는다.
+  const prior = [
+    ["2024-11-06", T(99)], // D-8 — 섞이면 안 됨
+    ["2024-11-07", T(10)], ["2024-11-08", T(10)], ["2024-11-09", T(10)], ["2024-11-10", T(10)],
+    ["2024-11-11", T(10)], ["2024-11-12", T(10)], ["2024-11-13", T(10)],
+    ["2024-11-14", T(6)], // 당일 avg 6, max 11, min 1
+  ];
+  const store = buildDailyStore("108", rowsOf(prior));
+  const r = seriesOf({ events: K("csat"), store, ctx: ctx(), kind: "csat", fromYear: 2024, toYear: 2024 });
+  const p = r.points[0];
+  assert.equal(p.solarDate, "2024-11-14");
+  assert.equal(p.vsRecent.from, "2024-11-07");
+  assert.equal(p.vsRecent.to, "2024-11-13");
+  assert.equal(p.vsRecent.n.avg, 7);
+  assert.equal(p.vsRecent.baseline_avg, 10);
+  assert.equal(p.vsRecent.delta_avg, -4); // 6 - 10
+  assert.equal(p.vsRecent.baseline_min, 5); // T() min = avg - 5
+  assert.equal(p.vsRecent.delta_min, -4); // 1 - 5
+  assert.equal(p.vsRecent.baseline_max, 15);
+  assert.equal(p.vsRecent.delta_max, -4); // 11 - 15
+  // 기존 값 필드는 그대로
+  assert.equal(p.values.avg, 6);
+  assert.equal(r.summary.vsRecent.n, 1);
+  assert.equal(r.summary.vsRecent.colder.k, 1);
+  assert.equal(r.summary.vsRecent.suddenCold.k, 1); // -4 <= -3
+  assert.equal(r.summary.vsRecent.extremes.coldestDrop.year, 2024);
+  assert.equal(r.summary.vsRecent.extremes.coldestDrop.value, -4);
+});
+
+test("그 즈음 대비: 유효일이 4일 미만이면 null, 4일이면 계산하고 결측은 0으로 세지 않음", () => {
+  const rows = rowsOf([
+    // 2024학년도 수능 2023-11-16 — 직전 3일만 있음 → null
+    ["2023-11-13", T(8)], ["2023-11-14", T(8)], ["2023-11-15", T(8)], ["2023-11-16", T(4)],
+    // 2025학년도 2024-11-14 — 직전 4일(결측 3일) → 계산. 빠진 날 자리에 0을 넣지 않음(평균이 10이어야 함)
+    ["2024-11-07", T(10)], ["2024-11-09", T(10)], ["2024-11-11", T(10)], ["2024-11-13", T(10)], ["2024-11-14", T(7)],
+    // 2026학년도 2025-11-13 — 미래/자료 없음이 아니라 값은 있지만 직전 7일이 없음
+    ["2025-11-13", T(8)],
+  ]);
+  const store = buildDailyStore("108", rows);
+  const r = seriesOf({ events: K("csat"), store, ctx: ctx(), kind: "csat", fromYear: 2023, toYear: 2025 });
+  const p23 = r.points.find((p) => p.year === 2023);
+  const p24 = r.points.find((p) => p.year === 2024);
+  const p25 = r.points.find((p) => p.year === 2025);
+  assert.equal(p23.vsRecent.n.avg, 3);
+  assert.equal(p23.vsRecent.baseline_avg, null);
+  assert.equal(p23.vsRecent.delta_avg, null);
+  assert.equal(p24.vsRecent.n.avg, 4);
+  assert.equal(p24.vsRecent.baseline_avg, 10);
+  assert.equal(p24.vsRecent.delta_avg, -3);
+  assert.equal(p25.vsRecent.n.avg, 0);
+  assert.equal(p25.vsRecent.delta_avg, null);
+  // 요약은 편차가 있는 점만(2024 한 점)
+  assert.equal(r.summary.vsRecent.n, 1);
+  assert.equal(r.summary.vsRecent.colder.k, 1);
+  assert.equal(r.summary.vsRecent.suddenCold.k, 1);
+});
+
+test("그 즈음 대비 요약: 떨어진 해·갑작스런 추위·평균 변화폭·극값 해를 점들로부터 계산한다", () => {
+  // 다섯 해 모두 직전 7일을 10으로 채우고 당일만 다르게
+  const days = [];
+  const cases = [
+    ["2021-11-18", 9],   // -1  (추움, 3℃ 미만)
+    ["2022-11-17", 6],   // -4  (갑작스런 추위)
+    ["2023-11-16", 10],  //  0  (같음)
+    ["2024-11-14", 13],  // +3  (포근)
+    ["2025-11-13", 5],   // -5  (가장 급격)
+  ];
+  for (const [d, avg] of cases) {
+    const dn0 = Date.parse(`${d}T00:00:00Z`);
+    for (let k = 7; k >= 1; k--) {
+      const x = new Date(dn0 - k * 86400000).toISOString().slice(0, 10);
+      days.push([x, T(10)]);
+    }
+    days.push([d, T(avg)]);
+  }
+  const store = buildDailyStore("108", rowsOf(days));
+  const r = seriesOf({ events: K("csat"), store, ctx: ctx(), kind: "csat", fromYear: 2021, toYear: 2025 });
+  const V = r.summary.vsRecent;
+  assert.equal(V.n, 5);
+  assert.deepEqual(r.points.map((p) => p.vsRecent.delta_avg), [-1, -4, 0, 3, -5]);
+  assert.equal(V.colder.k, 3);
+  assert.deepEqual(V.colder.years, [2021, 2022, 2025]);
+  assert.ok(Math.abs(V.colder.share - 60) < 1e-9);
+  assert.equal(V.warmer.k, 1);
+  assert.deepEqual(V.warmer.years, [2024]);
+  assert.equal(V.suddenCold.k, 2);
+  assert.deepEqual(V.suddenCold.years, [2022, 2025]);
+  assert.equal(V.suddenCold.threshold, VS_RECENT.sudden);
+  assert.ok(Math.abs(V.meanDelta - ((-1 - 4 + 0 + 3 - 5) / 5)) < 1e-9);
+  assert.equal(V.extremes.coldestDrop.year, 2025);
+  assert.equal(V.extremes.coldestDrop.value, -5);
+  assert.equal(V.extremes.coldestDrop.baseline_avg, 10);
+  assert.equal(V.extremes.coldestDrop.day_avg, 5);
+  assert.equal(V.extremes.warmestRise.year, 2024);
+  assert.equal(V.extremes.warmestRise.value, 3);
+});
+
+test("그 즈음 대비: 연도를 넘기는 직전 7일(1월 초)도 이전 해 12월을 쓴다", () => {
+  // 2025-01-03 의 직전 7일 = 2024-12-27 ~ 2025-01-02
+  const rows = rowsOf([
+    ["2024-12-26", T(99)], // D-8
+    ["2024-12-27", T(0)], ["2024-12-28", T(0)], ["2024-12-29", T(0)], ["2024-12-30", T(0)],
+    ["2024-12-31", T(0)], ["2025-01-01", T(0)], ["2025-01-02", T(0)],
+    ["2025-01-03", T(-4)],
+  ]);
+  const store = buildDailyStore("108", rows);
+  const v = vsRecentOf(store, "2025-01-03", ctx());
+  assert.equal(v.from, "2024-12-27");
+  assert.equal(v.to, "2025-01-02");
+  assert.equal(v.n.avg, 7);
+  assert.equal(v.baseline_avg, 0);
+  assert.equal(v.delta_avg, -4);
+  const S = summarizeVsRecent([{ year: 2025, solarDate: "2025-01-03", values: { avg: -4 }, vsRecent: v }]);
+  assert.equal(S.colder.k, 1);
+  assert.equal(S.suddenCold.k, 1);
 });

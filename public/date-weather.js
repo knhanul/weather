@@ -1,10 +1,10 @@
-// 날씨 이야기 › 날짜로 보는 날씨(#/stories/day) v2(2026-10-18). 값·문장은 모두 /api/stats/date-weather 응답 그대로(화면에서 다시 계산하지 않음, 반올림·뺄셈 표시만).
-// 화면 모델: 날짜 하나(양력·음력 연월일) → ① 해마다 이날(그해 실제 관측 · 횟수·극값, 같은 날 평균 없음) ② 앞뒤 15일 날씨 통계(31일 창)
+// 날씨 이야기 › 날짜로 보는 날씨(#/stories/day) v3(2026-11-27). 값·문장은 모두 서버 응답 그대로(화면에서 다시 계산하지 않음, 반올림·뺄셈 표시만).
+// 화면 모델: 날짜 하나(양력·음력 연월일) → ① 해마다 이날(그해 실제 관측 · 횟수·극값, 같은 날 평균 없음) ② 앞뒤 15일 날씨 통계(31일 창) · 그 즈음(직전 7일) 대비
 //   ③ 고른 해의 시간별 관측(+겹쳐 볼 해 최대 2개, 평균 없음) ④ 연도 × 시간 히트맵(관측값) ⑤ 고른 해 그날 상세 ⑥ 짧은 이야기
 //   ⑦ 그해 특정일 — 관리 › 캘린더 관리(#/calendar)에 등록한 설날·추석·수능일 등을 그해 날짜 순으로(날씨 값과 무관, 표시만).
 //   ⑧ 특정일 모드(ev=csat|hakryeok|holiday|custom 또는 ev=holiday|추석) — 그 특정일이 해마다 '실제로 며칠이었는지'를 따라가며
 //      그해 그 날짜 하루의 날씨를 /api/stats/date-series 로 받아 보여 준다(수능일·학력고사일처럼 날짜가 해마다 바뀌는 날용).
-//      특정일 모드에서는 ①~⑥(고른 월·일 고정) 카드를 그리지 않고 그 자리를 특정일 카드가 대신한다.
+//      특정일 모드에서는 ①~⑥(고른 월·일 고정) 카드를 그리지 않고 그 자리를 특정일 카드가 대신한다. 특정일·일반 날짜 모두 '그 즈음(직전 7일 평균) 대비 당일 변화'를 먼저 보여 준다.
 // 주소 = 상태: station·cal·date(YYYY-MM-DD)·leap·cmp·period·to·from(+보기 hm·ym·hk, +특정일 ev). 예전 주소(m·d·year)도 그대로 읽는다.
 (() => {
   const V = window.DViz;
@@ -34,6 +34,7 @@
   let H = null; // 시간자료 응답
   let EV = null; // 특정일 모드 응답(/api/stats/date-series) — 그 특정일이 해마다 실제로 며칠이었는지 + 그날 값
   let EVI = null; // 특정일 이름 목록(종류별) — 이름 고르기 상자 채우기
+  let evChartTab = "delta"; // 특정일 그래프 탭: delta(그 즈음 대비) | minmax(최고·최저)
   const cache = new Map();
   const getJson = (url) => {
     if (cache.has(url)) return cache.get(url);
@@ -150,7 +151,7 @@
     p.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "dsDate") { e.preventDefault(); applyDate(); } });
     p.addEventListener("input", (e) => { if (e.target.id === "dsAlias") { st.alias = e.target.value.slice(0, 30); renderCard(); } });
     let rt = 0;
-    addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (document.body.dataset.page === "sday") { if (D) renderYearChart(); if (H) renderHour(); if (EV) renderEvChart(); } }, 200); });
+    addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (document.body.dataset.page === "sday") { if (D) { renderYearChart(); renderDayDeltaChart(); } if (H) renderHour(); if (EV) renderEvCharts(); } }, 200); });
   }
   const opt = (list, cur) => list.map(([v, l]) => `<option value="${E(v)}"${String(v) === String(cur) ? " selected" : ""}>${E(l)}</option>`).join("");
   const seg = (name, list, cur) => `<div class="seg ds-seg" role="group">${list.map(([v, l]) => `<button type="button" data-${name}="${v}" class="${String(v) === String(cur) ? "on" : ""}" aria-pressed="${String(v) === String(cur)}">${E(l)}</button>`).join("")}</div>`;
@@ -238,6 +239,22 @@
     if (ds.period) { st.period = ds.period; return go(); }
     if (ds.hm) { st.hm = ds.hm; replaceView(); return renderHour(); }
     if (ds.ym) { st.ym = ds.ym; replaceView(); return renderYearChart(); }
+    if (ds.evchart) {
+      evChartTab = ds.evchart === "minmax" ? "minmax" : "delta";
+      const root = $("dsSeries");
+      if (root) {
+        root.querySelectorAll("[data-evchart]").forEach((b) => {
+          const on = b.dataset.evchart === evChartTab;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        const delta = $("dsEvDeltaPane");
+        const mm = $("dsEvMmPane");
+        if (delta) delta.hidden = evChartTab !== "delta";
+        if (mm) mm.hidden = evChartTab !== "minmax";
+      }
+      return renderEvCharts();
+    }
     if (ds.hk) { st.hk = ds.hk; replaceView(); return renderHeat(); }
     if (ds.cmpdel) { st.cmp = st.cmp.filter((y) => y !== +ds.cmpdel); return go(); }
     if (ds.pick) { pickYear(+ds.pick); return; }
@@ -432,6 +449,52 @@
   // 수능·학력고사는 '시행일', 명절·직접 추가는 '날짜'
   const evWord = () => (evKind() === "csat" || evKind() === "hakryeok" ? "실제 시행일" : "실제 날짜");
   const evPointDate = (p) => `${dot(p.solarDate)}(${dow(p.solarDate)})`;
+  const vsYearWord = (x) => (x?.yearLabel ? String(x.yearLabel) : x?.year != null ? `${x.year}년` : "");
+  function vsCardHtml(V, { name } = {}) {
+    const who = name || "당일";
+    if (!V || !V.n) {
+      return `<section class="ds-vs" aria-label="그 즈음 대비">
+        <h3 class="ds-vstitle">그 즈음보다 정말 추웠을까?</h3>
+        <p class="ds-vslead">직전 7일 평균 기온과 ${E(who)} 당일 평균 기온을 비교합니다. 이 기간에는 비교할 자료가 부족합니다(직전 7일 중 4일 이상 관측이 있는 해만 셉니다).</p>
+      </section>`;
+    }
+    const pct = (s) => (s == null ? "–" : `${fmt(s, 0)}%`);
+    const drop = V.extremes.coldestDrop || {};
+    const rise = V.extremes.warmestRise || {};
+    const hasDrop = drop.value != null && drop.value < 0;
+    const hasRise = rise.value != null && rise.value > 0;
+    const dropBit = hasDrop ? `<b>${E(vsYearWord(drop))}</b>${drop.solarDate ? `(${E(md(drop.solarDate))})` : ""} — 직전 7일 평균 ${fmt(drop.baseline_avg)}℃에서 당일 ${fmt(drop.day_avg)}℃로 ${sgn(drop.value)}℃` : "그 즈음보다 더 추워진 해는 없습니다";
+    const riseBit = hasRise ? `<b>${E(vsYearWord(rise))}</b>${rise.solarDate ? `(${E(md(rise.solarDate))})` : ""} — 직전 7일 평균 ${fmt(rise.baseline_avg)}℃에서 당일 ${fmt(rise.day_avg)}℃로 ${sgn(rise.value)}℃` : "그 즈음보다 더 포근했던 해는 없습니다";
+    return `<section class="ds-vs" aria-label="그 즈음 대비">
+      <h3 class="ds-vstitle">그 즈음보다 정말 추웠을까?</h3>
+      <p class="ds-vslead">직전 7일 평균 기온과 ${E(who)} 당일 평균 기온을 비교했습니다. 많은 사람이 느끼는 ‘갑자기 추워졌다’가 실제였는지 바로 볼 수 있습니다.</p>
+      <div class="ds-vsstats">
+        <div class="ds-vsstat cold"><p class="k">그 즈음보다 추웠던 해</p><p class="v">${V.colder.k}<small>/${V.n}해</small></p><p class="s">${pct(V.colder.share)}</p></div>
+        <div class="ds-vsstat cold"><p class="k">갑작스런 추위(3℃ 이상)</p><p class="v">${V.suddenCold.k}<small>번</small></p><p class="s">자료 ${V.n}해 기준</p></div>
+        <div class="ds-vsstat ${V.meanDelta < 0 ? "cold" : V.meanDelta > 0 ? "warm" : ""}"><p class="k">평균 변화폭</p><p class="v">${sgn(V.meanDelta)}℃</p><p class="s">당일 − 직전 7일 평균</p></div>
+        <div class="ds-vsstat ${hasDrop ? "cold" : ""}"><p class="k">가장 급격히 추워진 해</p><p class="v">${hasDrop ? `${sgn(drop.value)}℃` : "–"}</p><p class="s">${hasDrop ? `${E(vsYearWord(drop))}${drop.solarDate ? ` · ${E(md(drop.solarDate))}` : ""}` : "해당 없음"}</p></div>
+      </div>
+      <p class="ds-vstory">자료가 있는 <b>${V.n}해</b> 가운데 직전 7일보다 기온이 떨어진 해는 <b>${V.colder.k}해(${pct(V.colder.share)})</b>, 그중 3℃ 이상 뚝 떨어진 ‘갑작스런 추위’는 <b>${V.suddenCold.k}번</b>입니다. 가장 뚝 떨어진 해는 ${dropBit}이고, 오히려 포근했던 해는 ${riseBit}입니다.</p>
+    </section>`;
+  }
+  const vsLegend = () => `<p class="ds-evlegend"><span><i style="background:#1d4ed8"></i>그 즈음보다 추움</span><span><i style="background:#c2410c"></i>그 즈음보다 따뜻함</span><span><i class="hatch"></i>자료 없음</span><span class="muted">0℃ 선 = 직전 7일 평균과 같음</span></p>`;
+  const vsMiss = (p) => {
+    if (p.dateStatus && p.dateStatus !== "ok") return STATUS(p.dateStatus);
+    if (p.dateStatus === "ok" && p.rowPresent === false) return "자료 없음";
+    if (p.vsRecent && p.vsRecent.n.avg < 4) return "직전 7일 자료 부족";
+    return "자료 없음";
+  };
+  function renderDeltaOf(el, points, { aria, tip }) {
+    if (!el) return;
+    if (!points.length) { el.innerHTML = ""; return; }
+    V.deltaChart(el, {
+      unit: "℃", digits: 1, aria,
+      points,
+      hint: "파란 막대 = 그 즈음보다 추움, 주황 막대 = 그 즈음보다 따뜻함. 막대를 누르거나 ← → 키로 값을 확인하세요.",
+      tip,
+    });
+  }
+
   function renderEvChart() {
     const el = $("dsEvChart");
     if (!EV || !el) return;
@@ -450,6 +513,55 @@
       })),
       tip: (i) => { const p = pts[i]; const ok = p.dateStatus === "ok"; const st0 = ok && !p.rowPresent ? "자료 없음" : STATUS(p.dateStatus); return `<b>${E(p.yearLabel || `${p.year}년`)}</b> · ${E(evPointDate(p))}${p.lunarText ? `<br><span class="muted">${E(p.lunarText)}</span>` : ""}<br>${ok && fin(p.values.max) ? `<span style="color:#dc2626">최고 <b>${fmt(p.values.max)}℃</b></span> · <span style="color:#2563eb">최저 <b>${fmt(p.values.min)}℃</b></span>` : E(st0)}`; },
       onPick: () => { /* 표에서 같은 줄을 강조하지는 않는다(그래프는 읽기용) */ },
+    });
+  }
+  function renderEvDeltaChart() {
+    const el = $("dsEvDelta");
+    if (!EV || !el) return;
+    const pts = EV.points;
+    renderDeltaOf(el, pts.map((p) => ({
+      year: p.year,
+      axis: p.yearLabel ? p.yearLabel.replace(/학년도$/, "") : String(p.year),
+      md: md(p.solarDate),
+      value: p.vsRecent?.delta_avg ?? null,
+      statusText: p.vsRecent?.delta_avg == null ? vsMiss(p) : "",
+    })), {
+      aria: `${evText()} 직전 7일 평균 대비 당일 평균기온 변화`,
+      tip: (i) => {
+        const p = pts[i];
+        const v = p.vsRecent;
+        const ok = v && v.delta_avg != null;
+        return `<b>${E(p.yearLabel || `${p.year}년`)}</b> · ${E(evPointDate(p))}${p.lunarText ? `<br><span class="muted">${E(p.lunarText)}</span>` : ""}<br>${ok
+          ? `당일 평균 <b>${fmt(p.values.avg)}℃</b> · 직전 7일 평균 <b>${fmt(v.baseline_avg)}℃</b>(${v.n.avg}일)<br>그 즈음보다 <b style="color:${v.delta_avg < 0 ? "#1d4ed8" : v.delta_avg > 0 ? "#c2410c" : "inherit"}">${sgn(v.delta_avg)}℃</b>${v.delta_min != null ? ` <span class="muted">· 최저 ${sgn(v.delta_min)}℃</span>` : ""}`
+          : E(vsMiss(p))}`;
+      },
+    });
+  }
+  function renderEvCharts() {
+    if (!EV) return;
+    if (evChartTab === "minmax") renderEvChart();
+    else renderEvDeltaChart();
+  }
+  function renderDayDeltaChart() {
+    const el = $("dsDayDelta");
+    if (!D || !el) return;
+    const rows = D.daily.rows;
+    renderDeltaOf(el, rows.map((r) => ({
+      year: r.referenceYear,
+      axis: String(r.referenceYear),
+      md: md(r.solarDate),
+      value: r.vsRecent?.delta_avg ?? null,
+      statusText: r.vsRecent?.delta_avg == null ? vsMiss({ dateStatus: r.dateStatus, rowPresent: r.rowPresent, vsRecent: r.vsRecent }) : "",
+    })), {
+      aria: `${specLabel()} 직전 7일 평균 대비 당일 평균기온 변화`,
+      tip: (i) => {
+        const r = rows[i];
+        const v = r.vsRecent;
+        const ok = v && v.delta_avg != null;
+        return `<b>${r.referenceYear}년</b>${st.cal === "lunar" ? "(음력)" : ""} · ${r.solarDate ? `${dot(r.solarDate)}(${dow(r.solarDate)})` : ""}<br>${ok
+          ? `당일 평균 <b>${fmt(r.values.avg)}℃</b> · 직전 7일 평균 <b>${fmt(v.baseline_avg)}℃</b>(${v.n.avg}일)<br>그 즈음보다 <b style="color:${v.delta_avg < 0 ? "#1d4ed8" : v.delta_avg > 0 ? "#c2410c" : "inherit"}">${sgn(v.delta_avg)}℃</b>${v.delta_min != null ? ` <span class="muted">· 최저 ${sgn(v.delta_min)}℃</span>` : ""}`
+          : E(vsMiss({ dateStatus: r.dateStatus, rowPresent: r.rowPresent, vsRecent: r.vsRecent }))}`;
+      },
     });
   }
   // 특정일 모드의 조회 조건: 지점 · 특정일 종류 · 기간 시작 연도(날짜 고르기 칸은 쓰지 않는다)
@@ -504,22 +616,36 @@
           ${EV.series.label ? `<div class="ds-evback2"><button type="button" class="sec" data-evk="${E(evKind())}">${E(EV_KINDS.find(([k]) => k === evKind())?.[1] || "")} 전체 보기</button></div>` : ""}
         </div>
       </div>
-      ${lines.length ? `<ol class="ds-evsum">${lines.map((t) => `<li>${t}</li>`).join("")}</ol>` : `<p class="muted">이 기간에는 이 특정일이 없습니다 — 기간(시작 연도)을 넓혀 보세요.</p>`}
-      ${pts.length ? `<details class="ds-ychart" open><summary>기온 그래프 — 실제 날짜 순서</summary>
-        <p class="ds-evlegend"><span><i style="background:#dc2626"></i>최고기온</span><span><i style="background:#2563eb"></i>최저기온</span><span><i class="hatch"></i>자료 없음</span><span class="muted">x축 위 = ${pts.some((p) => p.yearLabel) ? "학년도" : "연도"}, 아래 = 실제 양력 월·일 — 날짜가 해마다 밀린 것이 보입니다</span></p>
-        <div class="sx-chart" id="dsEvChart"></div>
-        <p class="ds-note">점 하나 = 그해 그 특정일 하루. 날짜가 해마다 달라(수능일·설날 등) 점 사이 간격은 '해'가 아니라 '그날'입니다. 값이 없는 해는 다른 날로 채우지 않습니다.</p></details>` : ""}
-      ${pts.length ? `<details class="sx-table ds-evtable" open><summary>표로 보기 · 최근 해부터</summary><div class="sx-table-wrap"><table><thead><tr><th>학년도</th><th>실제 양력 날짜</th><th>음력</th><th>최고(℃)</th><th>최저(℃)</th><th>평균(℃)</th><th>강수(mm)</th><th>신적설(cm)</th><th>상태</th><th>이름</th></tr></thead><tbody>${rows.map((p) => `<tr class="${p.dateStatus !== "ok" || !p.rowPresent ? "dim" : ""}"><td>${E(p.yearLabel || `${p.year}년`)}</td><td>${E(evPointDate(p))}</td><td class="muted">${E(p.lunarText || "–")}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.max) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.min) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.avg) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.rain) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.nsnow) : "–"}</td><td>${E(stat(p))}</td><td class="muted">${E(p.note || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
+      ${vsCardHtml(S.vsRecent, { name })}
+      ${pts.length ? `<div class="ds-evcharts">
+        <div class="ds-tabs" role="tablist" aria-label="그래프 종류">
+          <button type="button" role="tab" data-evchart="delta" class="${evChartTab === "delta" ? "on" : ""}" aria-selected="${evChartTab === "delta"}">그 즈음(직전 7일) 대비 변화</button>
+          <button type="button" role="tab" data-evchart="minmax" class="${evChartTab === "minmax" ? "on" : ""}" aria-selected="${evChartTab === "minmax"}">최고·최저기온 역대</button>
+        </div>
+        <div class="ds-evpane" id="dsEvDeltaPane" ${evChartTab !== "delta" ? "hidden" : ""}>
+          ${vsLegend()}
+          <div class="sx-chart" id="dsEvDelta"></div>
+          <p class="ds-note">막대 하나 = 그해 그 특정일 평균기온 − 직전 7일 평균. 0℃ 선보다 아래(파랑)면 그 즈음보다 추웠고, 위(주황)면 더 포근했습니다. 직전 7일 중 관측이 4일 미만인 해는 비웁니다.</p>
+        </div>
+        <div class="ds-evpane" id="dsEvMmPane" ${evChartTab !== "minmax" ? "hidden" : ""}>
+          <p class="ds-evlegend"><span><i style="background:#dc2626"></i>최고기온</span><span><i style="background:#2563eb"></i>최저기온</span><span><i class="hatch"></i>자료 없음</span><span class="muted">x축 위 = ${pts.some((p) => p.yearLabel) ? "학년도" : "연도"}, 아래 = 실제 양력 월·일 — 날짜가 해마다 밀린 것이 보입니다</span></p>
+          <div class="sx-chart" id="dsEvChart"></div>
+          <p class="ds-note">점 하나 = 그해 그 특정일 하루. 날짜가 해마다 달라(수능일·설날 등) 점 사이 간격은 '해'가 아니라 '그날'입니다. 값이 없는 해는 다른 날로 채우지 않습니다.</p>
+        </div>
+      </div>` : ""}
+      ${lines.length ? `<ol class="ds-evsum">${lines.map((t) => `<li>${t}</li>`).join("")}</ol>` : (!pts.length ? `<p class="muted">이 기간에는 이 특정일이 없습니다 — 기간(시작 연도)을 넓혀 보세요.</p>` : "")}
+      ${pts.length ? `<details class="sx-table ds-evtable"><summary>표로 보기 · 최근 해부터</summary><div class="sx-table-wrap"><table><thead><tr><th>학년도</th><th>실제 양력 날짜</th><th>음력</th><th>최고(℃)</th><th>최저(℃)</th><th>평균(℃)</th><th>그 즈음(℃)</th><th>편차(℃)</th><th>강수(mm)</th><th>신적설(cm)</th><th>상태</th><th>이름</th></tr></thead><tbody>${rows.map((p) => `<tr class="${p.dateStatus !== "ok" || !p.rowPresent ? "dim" : ""}"><td>${E(p.yearLabel || `${p.year}년`)}</td><td>${E(evPointDate(p))}</td><td class="muted">${E(p.lunarText || "–")}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.max) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.min) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.avg) : "–"}</td><td class="num">${num(p.vsRecent?.baseline_avg)}</td><td class="num">${p.vsRecent?.delta_avg == null ? `<span class="muted">–</span>` : sgn(p.vsRecent.delta_avg)}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.rain) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.nsnow) : "–"}</td><td>${E(stat(p))}</td><td class="muted">${E(p.note || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
       <div class="sx-tools"><span class="muted">같은 계산 결과${window.InfoTip.btn("그래프·요약·표·CSV 는 같은 서버 계산 결과입니다.", { label: "CSV 안내" })}</span><a class="dl-chip-btn" href="/api/stats/date-series?${evQuery()}&format=csv" download>${E(name)} CSV</a></div>
       <details class="sx-rules"><summary>계산 기준</summary><ul>
         <li>특정일 날짜 = 관리 › 캘린더 관리에 등록한 표를 해석한 <b>그해 실제 양력 날짜</b>(음력 규칙인 설날·추석은 그해 음력 날짜의 양력 날짜). 화면에서 날짜를 다시 계산하지 않습니다.</li>
         <li>값 = 그날 하루의 공식 일자료(최고·최저·평균기온, 일강수량, 신적설). 주변 날짜를 섞지 않고 같은 날 평균도 내지 않습니다.</li>
         <li>그해 그 날짜의 일자료 행이 없으면 '자료 없음'으로 두고 다른 날·다른 해로 채우지 않습니다. 요약(평균·극값·강수 횟수)에서는 빼고 '뺀 해'로 적습니다.</li>
         <li>강수 공란은 그날 행과 기온이 있을 때만 기상청 관례대로 무강수 0으로 셉니다. 비·눈 온 해 = 일강수량 0.1mm 이상인 해의 수(자료가 있는 해 기준).</li>
+        <li>그 즈음 대비 = 그해 그 특정일 직전 7일(D-7~D-1)의 일평균기온 평균과 당일 평균기온의 차. 유효 관측이 4일 미만이면 그해는 비웁니다. ‘갑작스런 추위’는 평균기온이 3℃ 이상 떨어진 해입니다. 당일·이웃한 다른 해 값은 섞지 않습니다.</li>
         <li>극값이 표시 자리수로 같으면 공동으로 적습니다. 최근 10년 = 요청 기간의 끝 10년.</li>
         <li>버전: 특정일 ${E(EV.series.version || "")} · 정책 ${E(EV.policyVersion)} · 달력 ${E(EV.calendarVersion)} · 일자료 판 ${E(EV.dataRevision?.daily)}</li></ul></details>
       ${window.InfoTip.note(`값 = 그해 그 특정일 하루의 공식 일자료(같은 날 평균 없음). 그해 그 날짜의 행이 없으면 '자료 없음'으로 두고 다른 날로 대체하지 않습니다. 강수 공란은 그날 행과 기온이 있을 때만 기상청 관례대로 무강수 0으로 셉니다. '자료가 없어 뺀 해'는 평균·극값에서 빠집니다. 설날·추석처럼 음력 규칙인 날은 그해 음력 날짜의 양력 날짜를 따라갑니다(대한민국 음양력 표).`, { cls: "ds-note", label: "계산 방법" })}`;
-    renderEvChart();
+    renderEvCharts();
   }
 
   const STATUS = (s) => (D || H || EV)?.statusText?.[s] || { partial: "자료 부족" }[s] || s;
@@ -599,7 +725,13 @@
     const ex = [X.hottest.value != null ? `가장 더웠던 해 <b>${X.hottest.years.map(yword).join("·")}</b>(최고 ${fmt(X.hottest.value)}℃)` : "", X.coldest.value != null ? `가장 추웠던 해 <b>${X.coldest.years.map(yword).join("·")}</b>(최저 ${fmt(X.coldest.value)}℃)` : "", X.wettest.value != null ? `강수가 가장 많았던 해 <b>${X.wettest.years.map(yword).join("·")}</b>(${fmt(X.wettest.value)}mm)` : ""].filter(Boolean);
     const LIM = 10;
     const list = [...(inPer ? [] : [yearRow(s, { chosen: true, outside: true })]), ...rows.slice(0, st.all ? rows.length : LIM).map((r) => yearRow(r, { chosen: r.referenceYear === st.y }))];
-    $("dsYears").innerHTML = `<h3 class="ds-h">해마다 이날 ${window.InfoTip.sub(`${E(per)} · 하루 실제 관측`, `${E(per)} 해마다 ${E(specLabel())} 하루의 실제 관측 · 같은 날 평균을 내지 않습니다`, { label: "기준" })}</h3>
+    $("dsYears").innerHTML = `${vsCardHtml(D.vsRecent, { name: specLabel() })}
+      <div class="ds-evcharts ds-vschart">
+        ${vsLegend()}
+        <div class="sx-chart" id="dsDayDelta"></div>
+        <p class="ds-note">막대 하나 = 그해 이날 평균기온 − 직전 7일 평균. 0℃ 선보다 아래(파랑)면 그 즈음보다 추웠고, 위(주황)면 더 포근했습니다. 직전 7일 중 관측이 4일 미만인 해는 비웁니다.</p>
+      </div>
+      <h3 class="ds-h">해마다 이날 ${window.InfoTip.sub(`${E(per)} · 하루 실제 관측`, `${E(per)} 해마다 ${E(specLabel())} 하루의 실제 관측 · 같은 날 평균을 내지 않습니다`, { label: "기준" })}</h3>
       <div class="dy-cnts">${cnt}</div>
       ${ex.length ? `<p class="dy-ext">${ex.join(" · ")}${[X.hottest, X.coldest, X.wettest].some((x) => x.years.length > 1) ? ` <span class="muted">(같은 값은 공동)</span>` : ""}</p>` : ""}
       <ol class="dy-list" aria-label="해마다 이날 관측(최근 해부터)">${list.join("")}</ol>
@@ -610,6 +742,7 @@
     const det = $("dsYears").querySelector(".ds-ychart");
     det.addEventListener("toggle", () => { if (det.open) renderYearChart(); });
     if (det.open) renderYearChart();
+    renderDayDeltaChart();
   }
   function renderYearChart() {
     const el = $("dsYearChart");

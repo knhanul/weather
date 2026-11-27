@@ -7,14 +7,15 @@
 //  - 특정일 날짜 = calendar-events.mjs resolveAll() 이 해석한 양력 날짜(음력 → 양력은 calendar-resolver.mjs 하나)
 //  - 값 = date-weather-engine.mjs dailyYear()  (그해 그 하루 · 주변 날짜를 섞지 않음 · 행이 없으면 대체하지 않고 null)
 //  - 요약 = date-weather-engine.mjs summarize()
+//  - 그 즈음 대비 = dailyYear().vsRecent (직전 7일 평균 대비 당일 편차). 기존 필드는 그대로 두고 이 필드만 추가한다.
 // 기존 엔드포인트(/api/stats/date-weather 등)의 응답은 건드리지 않는다(새 경로만).
 import crypto from "node:crypto";
 import { StatsError, unknownStationMsg, toCsv } from "./stats-engine.mjs";
 import { CALENDAR_VERSION, LUNAR_RANGE, solarToLunar, ymdStr } from "./calendar-resolver.mjs";
-import { dailyYear, summarize, POLICY_VERSION, SAMPLE_POLICY, DAILY_FROM, HOURLY_FROM, STATUS_TEXT } from "./date-weather-engine.mjs";
+import { dailyYear, summarize, POLICY_VERSION, SAMPLE_POLICY, DAILY_FROM, HOURLY_FROM, STATUS_TEXT, summarizeVsRecent } from "./date-weather-engine.mjs";
 import { CALENDAR_KINDS, YEAR_MIN, YEAR_MAX, kindOf, resolveAll } from "./calendar-events.mjs";
 
-export const DATE_SERIES_VERSION = "date-series.2026-11-01.v1";
+export const DATE_SERIES_VERSION = "date-series.2026-11-27.v2";
 export const DATE_SERIES_PATH = "/api/stats/date-series";
 const SOURCE = "기상청 ASOS 공식 일자료(관측지점 한 곳)";
 const KIND_IDS = CALENDAR_KINDS.map((k) => k.id); // csat | hakryeok | holiday | custom
@@ -77,6 +78,7 @@ export function seriesOf({ events = null, resolved = null, store, ctx, kind = "c
       values: d.values,
       fieldStatus: d.fieldStatus,
       rainNorm: d.rainNorm,
+      vsRecent: d.vsRecent,
     };
   });
 
@@ -169,7 +171,7 @@ export function seriesOf({ events = null, resolved = null, store, ctx, kind = "c
       counts: { points: points.length, withData: points.filter(hasData).length, missing: missingYears.length, rain: rainCount.k },
     },
     window: { fromYear, toYear, label: `${fromYear}~${toYear}년`, points: points.length, dataFrom, dataTo },
-    summary: { max, min, avg, rain, rainCount, extremes: { hottest, coldest, wettest }, excluded, recent10 },
+    summary: { max, min, avg, rain, rainCount, extremes: { hottest, coldest, wettest }, excluded, recent10, vsRecent: summarizeVsRecent(points) },
   };
 }
 
@@ -270,6 +272,10 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
       { key: "rain", label: "강수량(mm)" },
       { key: "nsnow", label: "신적설(cm)" },
       { key: "status", label: "상태" },
+      { key: "baseAvg", label: "직전7일 평균기온(℃)" },
+      { key: "dAvg", label: "평균기온 편차(℃)" },
+      { key: "baseMin", label: "직전7일 평균 최저기온(℃)" },
+      { key: "dMin", label: "최저기온 편차(℃)" },
       { key: "name", label: "이름" },
     ];
     const rows = b.points.map((p) => ({
@@ -277,6 +283,8 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
       max: p.dateStatus === "ok" ? num(p.values.max) : "", min: p.dateStatus === "ok" ? num(p.values.min) : "", avg: p.dateStatus === "ok" ? num(p.values.avg) : "",
       rain: p.dateStatus === "ok" ? num(p.values.rain) : "", nsnow: p.dateStatus === "ok" ? num(p.values.nsnow) : "",
       status: p.dateStatus === "ok" && !p.rowPresent ? "자료 없음" : STATUS_TEXT[p.dateStatus] || p.dateStatus,
+      baseAvg: num(p.vsRecent?.baseline_avg), dAvg: num(p.vsRecent?.delta_avg),
+      baseMin: num(p.vsRecent?.baseline_min), dMin: num(p.vsRecent?.delta_min),
       name: safeText(p.label),
     }));
     const S = b.summary;
@@ -291,6 +299,7 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
       `비·눈 온 해 ${S.rainCount.k}번 / 강수 자료가 있는 ${S.rainCount.n}개 점${S.rainCount.share == null ? "" : ` (${S.rainCount.share.toFixed(1)}%)`}`,
       `가장 더웠던 해 ${ex(S.extremes.hottest, "℃")} · 가장 추웠던 해 ${ex(S.extremes.coldest, "℃")} · 강수가 가장 많았던 해 ${ex(S.extremes.wettest, "mm")}`,
       `${S.recent10.label} ${S.recent10.points}개 점 · 최고 ${S.recent10.max.mean == null ? "-" : S.recent10.max.mean.toFixed(1)}℃ · 최저 ${S.recent10.min.mean == null ? "-" : S.recent10.min.mean.toFixed(1)}℃`,
+      (() => { const V = S.vsRecent; if (!V || !V.n) return "그 즈음(직전 7일 평균) 대비: 자료 없음"; const md = V.meanDelta == null ? "-" : `${V.meanDelta >= 0 ? "+" : ""}${V.meanDelta.toFixed(1)}℃`; const drop = V.extremes.coldestDrop; const rise = V.extremes.warmestRise; return `그 즈음(직전 7일 평균) 대비: 자료 ${V.n}개 해 중 떨어진 해 ${V.colder.k}번(${V.colder.share == null ? "-" : V.colder.share.toFixed(1)}%) · 3℃ 이상 뚝 떨어진 해 ${V.suddenCold.k}번 · 평균 변화폭 ${md}${drop.value != null ? ` · 가장 급격히 추워진 해 ${drop.year}년 ${drop.value.toFixed(1)}℃` : ""}${rise.value != null && rise.value > 0 ? ` · 오히려 포근했던 해 ${rise.year}년 +${rise.value.toFixed(1)}℃` : ""}`; })(),
       b.missingYears.length ? `이 기간에 이 특정일이 없던 해: ${b.missingYears.join(" ")}` : "이 기간에 이 특정일이 없던 해 없음",
       ...(S.excluded.length ? [`자료가 없어 요약에서 뺀 점: ${S.excluded.map((x) => `${x.year}(${x.reasonText})`).join(", ")}`] : []),
     ];

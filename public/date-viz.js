@@ -302,5 +302,64 @@
     });
     return { lo, hi };
   }
-  window.DViz = { esc, fin, rnd, fmt, sgn, SEL, CASE, MEAN, hourChart, yearChart, seriesChart, rainCells, heatmap, niceRange };
+  // ---------------------------------------------------------------- 그 즈음(직전 7일) 대비 편차 막대: 0℃ 기준선, 아래(추움)=파랑, 위(따뜻)=주황
+  // o: { points: [{ year, axis, md, value, statusText }], unit, digits, aria, tip(i), hint, onPick }
+  function deltaChart(el, o) {
+    const W = widthOf(el);
+    const H = W < 520 ? 230 : 260;
+    const L = 42, R = 12, T = 16, B = 40;
+    const id = `dv${++uid}`;
+    const n = o.points.length;
+    const xs = (i) => (n <= 1 ? L + (W - L - R) / 2 : L + ((i + 0.5) / n) * (W - L - R));
+    const vals = o.points.map((p) => p.value).filter(fin);
+    const mag = Math.max(2, ...(vals.length ? vals.map((v) => Math.abs(v)) : [2]));
+    const lo = -mag * 1.18, hi = mag * 1.18;
+    const ys = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const slot = (W - L - R) / Math.max(1, n);
+    const bw = Math.max(2.2, Math.min(18, slot * 0.62));
+    const y0 = ys(0);
+    const COLD = "#1d4ed8", WARM = "#c2410c", ZERO = "#64748b";
+    const colorOf = (v) => (v < 0 ? COLD : v > 0 ? WARM : ZERO);
+    let g = `<svg class="dv-svg" viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${esc(o.aria || "그 즈음 대비 기온 변화")}"><defs>${hatch(`${id}h`)}</defs>`;
+    for (const t of ticks(lo, hi)) {
+      if (Math.abs(t) < 1e-9) continue;
+      g += `<line class="dv-grid" x1="${L}" x2="${W - R}" y1="${ys(t)}" y2="${ys(t)}"/><text class="dv-ax" x="${L - 5}" y="${ys(t) + 4}" text-anchor="end">${t > 0 ? "+" : ""}${t}</text>`;
+    }
+    g += `<line x1="${L}" x2="${W - R}" y1="${y0}" y2="${y0}" stroke="#0f172a" stroke-width="1.4"/>`;
+    g += `<text class="dv-ax" x="${L - 5}" y="${y0 + 4}" text-anchor="end">0</text>`;
+    g += `<text class="dv-ax" x="${W - R}" y="${Math.max(T + 10, y0 - 6)}" text-anchor="end">그 즈음과 같음</text>`;
+    for (const [a, b] of runs(n, (i) => !fin(o.points[i].value))) {
+      const x0 = Math.max(L, xs(a) - slot * 0.45);
+      const x1 = Math.min(W - R, xs(b) + slot * 0.45);
+      g += `<rect x="${x0}" y="${T}" width="${Math.max(1.5, x1 - x0)}" height="${H - T - B}" fill="url(#${id}h)" opacity=".5"><title>${esc(o.points[a].statusText || "자료 없음")}</title></rect>`;
+    }
+    o.points.forEach((p, i) => {
+      if (!fin(p.value)) return;
+      const y = ys(p.value);
+      const top = Math.min(y, y0);
+      const h = Math.max(1.4, Math.abs(y - y0));
+      g += `<rect x="${xs(i) - bw / 2}" y="${top}" width="${bw}" height="${h}" fill="${colorOf(p.value)}" rx="1.5"/>`;
+    });
+    const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - R) / 44))));
+    o.points.forEach((p, i) => {
+      if (i % step !== 0 && i !== n - 1) return;
+      if (i !== n - 1 && n - 1 - i < step * 0.6) return;
+      g += `<text class="dv-ax" x="${xs(i)}" y="${H - 22}" text-anchor="middle">${esc(p.axis || p.year)}</text>`;
+      if (p.md) g += `<text class="dv-ax dv-ax2" x="${xs(i)}" y="${H - 10}" text-anchor="middle">${esc(p.md)}</text>`;
+    });
+    g += `<line class="dv-hv" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/></svg>`;
+    el.innerHTML = `${g}<div class="dv-tip" aria-live="polite">${esc(o.hint || "막대를 누르거나 ← → 키로 그해 값을 확인하세요")}</div>`;
+    const svg = el.querySelector("svg");
+    const hv = svg.querySelector(".dv-hv");
+    const tip = el.querySelector(".dv-tip");
+    const it = interact(svg, n, xs, (i) => { hv.setAttribute("x1", xs(i)); hv.setAttribute("x2", xs(i)); hv.setAttribute("visibility", "visible"); tip.innerHTML = o.tip(i); });
+    if (o.onPick) {
+      svg.classList.add("dv-click");
+      svg.addEventListener("click", () => { const i = it.cur(); if (i >= 0) o.onPick(o.points[i]); });
+      svg.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); const i = it.cur(); if (i >= 0) o.onPick(o.points[i]); } });
+    }
+    return { svg, pick: it.pick };
+  }
+
+  window.DViz = { esc, fin, rnd, fmt, sgn, SEL, CASE, MEAN, hourChart, yearChart, seriesChart, deltaChart, rainCells, heatmap, niceRange };
 })();
