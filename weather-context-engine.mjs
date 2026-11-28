@@ -2,6 +2,7 @@
 // temperatures as if they were station observations. Missing means null, not zero.
 import { ymdToDn, dnToYmd, hourIdx, hval } from "./stats-engine.mjs";
 import { seasonDates, SEASON_NAMES, CALENDAR_SOURCE, shiftDate } from "./season-calendar.mjs";
+import { seasonMeaning, meaningHistory, MEANINGS } from "./season-meaning.mjs";
 export const CRITERIA = {
   warmer: { label: "더 따뜻한 날", field: "avg", hourly: "ta", unit: "℃", direction: 1, tie: 0.5 },
   cooler: { label: "더 선선한 날", field: "avg", hourly: "ta", unit: "℃", direction: -1, tie: 0.5 },
@@ -304,8 +305,13 @@ export function seasonStory({ daily, today, year, name }) {
   const first = Math.max(1970, +(daily.firstDate || today).slice(0, 4)),
     last = Math.min(2050, +today.slice(0, 4) - 1);
   const selected = seasonalContext({ daily, today, year, name });
+  selected.meaning = seasonMeaning({ daily, today, year, name });
   const points = [];
-  for (let y = first; y <= last; y++) points.push(seasonalContext({ daily, today, year: y, name }));
+  for (let y = first; y <= last; y++) {
+    const p = seasonalContext({ daily, today, year: y, name });
+    p.meaning = seasonMeaning({ daily, today, year: y, name });
+    points.push(p);
+  }
   // Paired, per-year differences; never subtract means drawn from different years.
   const pairs = points.filter((p) => p.value !== null && p.adjacent.days === p.adjacent.expected);
   return {
@@ -321,6 +327,9 @@ export function seasonStory({ daily, today, year, name }) {
       meanDiff: mean(pairs.map((p) => p.diff)),
     },
     points,
+    // 의미 검증(추가 필드): 이름이 말하는 것이 실제로 맞았는지. 검증할 주장이 없는 절기는 null.
+    meaning: MEANINGS[name] || null,
+    meaningHistory: meaningHistory(name, points, first <= last ? first : null, first <= last ? last : null),
     available: { first: daily.firstDate, last: daily.lastDate },
     calendar: CALENDAR_SOURCE,
     question: ["초복", "중복", "말복"].includes(name)

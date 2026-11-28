@@ -48,7 +48,7 @@ function style() {
   const s = document.createElement("style");
   s.id = "wc-style";
   s.textContent = `
-.wc{color:#1f2937;background:#fff;border:1px solid #dce6ec;border-radius:18px;padding:16px;margin:12px 0;min-width:0;line-height:1.6;font-size:14px;overflow-wrap:anywhere}.wc h2{margin:0 0 6px;font-size:19px;line-height:1.4}.wc h3{font-size:16px;margin:12px 0 4px}.wc p{margin:6px 0}.wc small,.wc .wc-note{color:#536477;font-size:12px}.wc .wc-lead{font-size:18px;font-weight:700;color:#164e63}.wc details{margin-top:10px}.wc summary{cursor:pointer;font-weight:600;min-height:36px}.wc .wc-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}.wc label{display:flex;flex-direction:column;font-size:12px;gap:4px;min-width:0}.wc input,.wc select,.wc button{font:inherit;color:inherit;border:1px solid #c4d3dd;border-radius:9px;background:#fff;padding:9px;min-height:42px;max-width:100%;box-sizing:border-box}.wc input[type=date]{width:155px}.wc button{cursor:pointer;background:#eff7fb;font-weight:600}.wc button[type=submit]{background:#164e63;color:#fff}.wc fieldset{border:0;padding:0;margin:8px 0}.wc legend{font-weight:600;font-size:13px}.wc .wc-criteria{display:flex;flex-wrap:wrap;gap:8px}.wc .wc-check{flex-direction:row;align-items:center;border:1px solid #dce6ec;border-radius:12px;padding:3px 8px;min-height:40px}.wc input[type=checkbox]{min-height:20px;width:18px;height:18px;accent-color:#164e63}.wc .wc-result{border-top:1px solid #e2e8f0;padding-top:8px}.wc .wc-row{padding:10px 0;border-bottom:1px solid #edf2f7}.wc .wc-row strong{display:block;color:#164e63}.wc table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}.wc th,.wc td{padding:7px 3px;text-align:left;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.wc .wc-scroll{max-height:340px;overflow:auto}.wc svg{width:100%;height:auto;display:block}.wc .wc-error{color:#9f1239}.wc a{color:#075985;text-decoration:underline}.wc [hidden]{display:none!important}@media(min-width:700px){.wc{padding:20px}.wc .wc-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
+.wc{color:#1f2937;background:#fff;border:1px solid #dce6ec;border-radius:18px;padding:16px;margin:12px 0;min-width:0;line-height:1.6;font-size:14px;overflow-wrap:anywhere}.wc h2{margin:0 0 6px;font-size:19px;line-height:1.4}.wc h3{font-size:16px;margin:12px 0 4px}.wc p{margin:6px 0}.wc small,.wc .wc-note{color:#536477;font-size:12px}.wc .wc-lead{font-size:18px;font-weight:700;color:#164e63}.wc details{margin-top:10px}.wc summary{cursor:pointer;font-weight:600;min-height:36px}.wc .wc-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:10px 0}.wc label{display:flex;flex-direction:column;font-size:12px;gap:4px;min-width:0}.wc input,.wc select,.wc button{font:inherit;color:inherit;border:1px solid #c4d3dd;border-radius:9px;background:#fff;padding:9px;min-height:42px;max-width:100%;box-sizing:border-box}.wc input[type=date]{width:155px}.wc button{cursor:pointer;background:#eff7fb;font-weight:600}.wc button[type=submit]{background:#164e63;color:#fff}.wc fieldset{border:0;padding:0;margin:8px 0}.wc legend{font-weight:600;font-size:13px}.wc .wc-criteria{display:flex;flex-wrap:wrap;gap:8px}.wc .wc-check{flex-direction:row;align-items:center;border:1px solid #dce6ec;border-radius:12px;padding:3px 8px;min-height:40px}.wc input[type=checkbox]{min-height:20px;width:18px;height:18px;accent-color:#164e63}.wc .wc-result{border-top:1px solid #e2e8f0;padding-top:8px}.wc .wc-row{padding:10px 0;border-bottom:1px solid #edf2f7}.wc .wc-row strong{display:block;color:#164e63}.wc table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}.wc th,.wc td{padding:7px 3px;text-align:left;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.wc .wc-scroll{max-height:340px;overflow:auto}.wc svg{width:100%;height:auto;display:block}.wc .wc-error{color:#9f1239}.wc a{color:#075985;text-decoration:underline}.wc [hidden]{display:none!important}.wc .wc-sub{margin:0 0 4px;color:#0f766e;font-weight:600}.wc .wc-meaning{border:1px solid #d5e7ee;background:#f6fbfd;border-radius:14px;padding:12px 14px;margin:10px 0}.wc .wc-badge{display:inline-block;margin:0;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700}.wc .wc-ok{background:#dcfce7;color:#166534}.wc .wc-no{background:#fee2e2;color:#991b1b}.wc .wc-wait{background:#e5e7eb;color:#374151}.wc .wc-big{font-size:22px;font-weight:800;color:#0f3d4f;margin:2px 0}.wc .wc-periods{margin:6px 0 0;padding-left:18px}.wc .wc-generic{font-size:12.5px;color:#475569;border-top:1px dashed #dce6ec;margin-top:10px;padding-top:6px}.wc .wc-generic h4{margin:4px 0;font-size:13px;color:#334155}.wc .wc-generic p{margin:3px 0}@media(min-width:700px){.wc{padding:20px}.wc .wc-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}}
 `;
   document.head.append(s);
 }
@@ -156,16 +156,55 @@ function battleHtml(d) {
 }
 const sample = (s) =>
   `${fmt(s.mean)} (관측 ${s.days}/${s.expected}일${s.days < s.expected ? " · 불완전" : ""})`;
+const MEANING_STATUS = {
+  holds: ["맞음", "wc-ok"],
+  fails: ["이름과 달랐음", "wc-no"],
+  pending: ["아직 판정 전", "wc-wait"],
+  unavailable: ["자료 부족", "wc-wait"],
+};
+function meaningCell(m) {
+  if (!m || !m.kind) return "–";
+  const [label] = MEANING_STATUS[m.status] || ["–"];
+  return `${m.status === "holds" ? "맞음" : m.status === "fails" ? "아님" : label} · ${m.short || ""}`;
+}
+function meaningHtml(d) {
+  const s = d.selected,
+    m = s.meaning,
+    h = d.meaningHistory;
+  if (!m || !m.kind || !h) return "";
+  const [label, cls] = MEANING_STATUS[m.status] || ["", ""];
+  const period = (p, name) =>
+    `<li><b>${name}</b> (${p.from}~${p.to}): ${p.years ? `${p.holds}/${p.years}년 맞음` : "판정된 해 없음"}${p.metricLabel ? ` · ${E(h.metric.label)} ${E(p.metricLabel)}` : ""}</li>`;
+  return `<div class="wc-meaning"><p class="wc-badge ${cls}">${E(label)}</p><p class="wc-lead">${E(m.headline)}</p><h3>여러 해에도 그랬을까?</h3><p class="wc-big">${h.years ? `${h.holds}/${h.years}년 맞음` : "판정된 해 없음"}</p><p class="wc-note">${h.from}~${h.to}년 중 판정할 수 있었던 ${h.years}개 해${h.near !== null ? ` · 절기 ±7일 안에 실제로 온 해 ${h.near}년` : ""}${h.unavailable ? ` · 자료 부족 ${h.unavailable}개 해 제외` : ""}</p><ul class="wc-periods">${period(h.early, "1970년대")}${period(h.recent, "최근 10년")}</ul></div>`;
+}
 function seasonHtml(d) {
   const s = d.selected,
-    h = d.history;
-  return `<h3>${E(d.question)}</h3><p class="wc-lead">${E(d.name)} ${E(s.date)} · ${E(d.station.name)}</p><p>${d.thisYear ? "올해" : "선택한 해"} 일평균 ${fmt(s.value)} / 앞뒤 7일 ${sample(s.adjacent)}</p><p>주변보다 ${sg(s.diff)}${s.adjacent.days < s.adjacent.expected ? " · 주변 자료가 덜 모여 잠정 비교예요" : ""}</p><p>직전 7일 ${sample(s.before)} → 이후 7일 ${sample(s.after)} (변화 ${sg(s.change)})</p>${s.summer ? `<p>그해 여름(6~8월) 일평균 ${sample(s.summer)} · 복날과 ${sg(s.summer.diff)}</p>` : ""}${s.firstFreeze ? `<p>가을부터 첫 영하 관측: ${E(s.firstFreeze.date || (s.firstFreeze.days ? "관측된 범위에서 아직 없음" : "자료 없음"))} (일최저 관측 ${s.firstFreeze.days}/${s.firstFreeze.expected}일)</p><small>${E(s.firstFreeze.note)}</small>` : ""}${s.laterCold ? `<p>입춘 다음 30일: 영하 ${s.laterCold.daysBelowZero === null ? "일수 자료 없음" : `${s.laterCold.daysBelowZero}일 (관측된 날 중)`} / 최저 관측 ${s.laterCold.days}/${s.laterCold.expected}일</p>` : ""}${s.winter ? `<p>동지 일최저 ${fmt(s.winter.value)} / 겨울 최저 ${fmt(s.winter.min)} (${s.winter.dates.map(E).join(" · ") || "자료 없음"})</p><small>${E(s.winter.note)} 관측 ${s.winter.days}/${s.winter.expected}일</small>` : ""}<h3>여러 해에도 그랬을까?</h3><p>${h.eligibleYears === 0 ? "완료된 과거 연도 관측 없음 ·" : `${h.from}~${h.to}년 중`} 완전한 ${h.years}개 해: 주변 대비 평균 차이 ${sg(h.meanDiff)} · 제외 ${h.excluded}개 해</p><details><summary>해마다 결과·날짜 계산 근거</summary>${table(
-    ["연도·실제 날짜", "일평균", "주변 대비"],
-    d.points
-      .slice()
-      .reverse()
-      .map((p) => [p.date, fmt(p.value), p.adjacent.days === 14 ? sg(p.diff) : "주변 자료 부족"]),
-  )}<p class="wc-note">${E(d.policy)}</p><p class="wc-note">보유 ${E(d.available.first || "없음")} ~ ${E(d.available.last || "없음")}</p><p class="wc-note">${E(d.calendar.method)}</p>${d.calendar.links.map((a, i) => `<a href="${E(a)}" target="_blank" rel="noopener noreferrer">날짜 계산 출처 ${i + 1}</a>`).join(" · ")}</details>`;
+    h = d.history,
+    m = s.meaning,
+    mh = d.meaningHistory,
+    checked = !!(m && m.kind && mh);
+  const yearLabel = d.thisYear ? `올해(${s.year})` : `${s.year}년`;
+  const generic = `<p>${d.thisYear ? "올해" : "선택한 해"} 일평균 ${fmt(s.value)} / 앞뒤 7일 ${sample(s.adjacent)}</p><p>주변보다 ${sg(s.diff)}${s.adjacent.days < s.adjacent.expected ? " · 주변 자료가 덜 모여 잠정 비교예요" : ""}</p><p>직전 7일 ${sample(s.before)} → 이후 7일 ${sample(s.after)} (변화 ${sg(s.change)})</p>${s.summer ? `<p>그해 여름(6~8월) 일평균 ${sample(s.summer)} · 복날과 ${sg(s.summer.diff)}</p>` : ""}${s.firstFreeze ? `<p>가을부터 첫 영하 관측: ${E(s.firstFreeze.date || (s.firstFreeze.days ? "관측된 범위에서 아직 없음" : "자료 없음"))} (일최저 관측 ${s.firstFreeze.days}/${s.firstFreeze.expected}일)</p><small>${E(s.firstFreeze.note)}</small>` : ""}${s.laterCold ? `<p>입춘 다음 30일: 영하 ${s.laterCold.daysBelowZero === null ? "일수 자료 없음" : `${s.laterCold.daysBelowZero}일 (관측된 날 중)`} / 최저 관측 ${s.laterCold.days}/${s.laterCold.expected}일</p>` : ""}${s.winter ? `<p>동지 일최저 ${fmt(s.winter.value)} / 겨울 최저 ${fmt(s.winter.min)} (${s.winter.dates.map(E).join(" · ") || "자료 없음"})</p><small>${E(s.winter.note)} 관측 ${s.winter.days}/${s.winter.expected}일</small>` : ""}`;
+  const genericHistory = `${h.eligibleYears === 0 ? "완료된 과거 연도 관측 없음 ·" : `${h.from}~${h.to}년 중`} 완전한 ${h.years}개 해: 주변 대비 평균 차이 ${sg(h.meanDiff)} · 제외 ${h.excluded}개 해`;
+  const heads = checked
+    ? ["연도·실제 날짜", "의미 검증", "일평균", "주변 대비"]
+    : ["연도·실제 날짜", "일평균", "주변 대비"];
+  const rows = d.points
+    .slice()
+    .reverse()
+    .map((p) => {
+      const base = [fmt(p.value), p.adjacent.days === 14 ? sg(p.diff) : "주변 자료 부족"];
+      return checked ? [p.date, meaningCell(p.meaning), ...base] : [p.date, ...base];
+    });
+  return `<h3>${E(checked ? mh.question : d.question)}</h3>${d.meaning ? `<p class="wc-sub">${E(d.name)}: ${E(d.meaning)}</p>` : ""}<p class="wc-note">${E(d.name)} ${E(s.date)} · ${E(d.station.name)} · ${E(yearLabel)}</p>${
+    checked
+      ? meaningHtml(d)
+      : `<p class="wc-note">이 절기 이름은 기온·강수·적설로 맞았는지 가리기 어려워(천문·농사 의미) 주변 기온 비교만 보여 줘요.</p>`
+  }${
+    checked
+      ? `<div class="wc-generic"><h4>그날 기온 숫자 (참고)</h4>${generic}<p>여러 해 주변 대비: ${genericHistory}</p></div>`
+      : `${generic}<h3>여러 해에도 그랬을까?</h3><p>${genericHistory}</p>`
+  }<details><summary>해마다 결과·판정 기준·날짜 계산 근거</summary>${table(heads, rows)}${checked ? `<p class="wc-note"><b>판정 기준</b> ${E(mh.method)}</p>` : ""}<p class="wc-note">${E(d.policy)}</p><p class="wc-note">보유 ${E(d.available.first || "없음")} ~ ${E(d.available.last || "없음")}</p><p class="wc-note">${E(d.calendar.method)}</p>${d.calendar.links.map((a, i) => `<a href="${E(a)}" target="_blank" rel="noopener noreferrer">날짜 계산 출처 ${i + 1}</a>`).join(" · ")}</details>`;
 }
 export function mountWeatherContext(
   root,
