@@ -400,6 +400,19 @@ button.ds-mini b { font-size:14px; line-height:1; }
 .ds-tabs [data-evchart].on { background:#0d1b3d; border-color:#0d1b3d; color:#fff; }
 .ds-evpane { display:grid; gap:8px; min-width:0; }
 .ds-vschart { margin:4px 0 16px; }
+/* 명절·기념일 전용 질문 패널 */
+.ds-hol .ds-vsstats { grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+.ds-hol .ds-vsstat .k { font-size:13px; color:#0d1b3d; line-height:1.4; }
+.ds-hol .ds-vsstat .v { color:#0d1b3d; }
+.ds-holrange { margin:0; font-size:14px; line-height:1.55; padding:8px 12px; border-radius:10px; background:#fff8e6; border:1px solid #f3dfa6; word-break:keep-all; }
+.ds-holnotes { margin:0; padding-left:18px; font-size:13.5px; line-height:1.6; color:#334155; }
+.ds-hollimits { font-size:12.5px; color:var(--muted); }
+.ds-hollimits summary { cursor:pointer; }
+.ds-hollimits ul { margin:6px 0 0; padding-left:18px; line-height:1.55; }
+.ds-evlegend svg { flex:none; }
+.ds-examtag { display:inline-block; padding:0 6px; border-radius:999px; font-size:11px; font-weight:700; line-height:18px; vertical-align:1px; }
+.ds-examtag.hak { background:#e2e8f0; color:#334155; }
+.ds-examtag.csat { background:#dbeafe; color:#1e40af; }
 @media (max-width:800px) {
   .ds-vs { padding:14px; }
   .ds-vstitle { font-size:19px; }

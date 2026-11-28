@@ -199,6 +199,7 @@
     const ys = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
     let g = `<svg class="dv-svg" viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${esc(o.aria || "해마다 실제 날짜의 기온")}"><defs>${hatch(`${id}h`)}</defs>`;
     for (const t of ticks(lo, hi)) g += `<line class="dv-grid" x1="${L}" x2="${W - R}" y1="${ys(t)}" y2="${ys(t)}"/><text class="dv-ax" x="${L - 5}" y="${ys(t) + 4}" text-anchor="end">${t}</text>`;
+    { const sl = (W - L - R) / Math.max(1, n - 1); o.points.forEach((p, i) => { if (p.band) g += `<rect x="${Math.max(L, xs(i) - sl / 2)}" y="${T}" width="${sl}" height="${H - T - B}" fill="#eef2f7"/>`; }); }
     // 값이 없는 점(자료 없음)은 세로 빗금 — 다른 날 값으로 이어 붙이지 않는다는 표시
     for (const [a, b] of runs(n, (i) => o.series.every((s) => !fin(o.points[i].values?.[s.key])))) {
       const x0 = Math.max(L, xs(a) - (W - L - R) / (n * 2) * 0.9);
@@ -328,6 +329,8 @@
     g += `<line x1="${L}" x2="${W - R}" y1="${y0}" y2="${y0}" stroke="#0f172a" stroke-width="1.4"/>`;
     g += `<text class="dv-ax" x="${L - 5}" y="${y0 + 4}" text-anchor="end">0</text>`;
     g += `<text class="dv-ax" x="${W - R}" y="${Math.max(T + 10, y0 - 6)}" text-anchor="end">그 즈음과 같음</text>`;
+    // 구간 배경(예: 수능일(학력고사)의 학력고사 시기) — p.band 가 참인 점 뒤에 옅은 띠
+    o.points.forEach((p, i) => { if (p.band) g += `<rect x="${xs(i) - slot / 2}" y="${T}" width="${slot}" height="${H - T - B}" fill="#eef2f7"/>`; });
     for (const [a, b] of runs(n, (i) => !fin(o.points[i].value))) {
       const x0 = Math.max(L, xs(a) - slot * 0.45);
       const x1 = Math.min(W - R, xs(b) + slot * 0.45);
@@ -361,5 +364,65 @@
     return { svg, pick: it.pick };
   }
 
-  window.DViz = { esc, fin, rnd, fmt, sgn, SEL, CASE, MEAN, hourChart, yearChart, seriesChart, deltaChart, rainCells, heatmap, niceRange };
+  // ---------------------------------------------------------------- 명절 전용 · 해마다 막대 하나(값 하나) + 선택 기준선
+  // 막대 색은 점마다 p.color(분류), 막대 위 표식 p.marks = ["snow"|"rain"] (눈·비 온 해), x 라벨은 3줄(연도 / 양력 월·일 / 음력).
+  // o: { points: [{ axis, md, lunar, value, color, marks, statusText }], unit, digits, threshold: { value, label } | null, aria, tip(i), hint }
+  function valueBars(el, o) {
+    const W = widthOf(el);
+    const H = W < 520 ? 260 : 290;
+    const L = 42, R = 12, T = 26, B = 52;
+    const id = `dv${++uid}`;
+    const n = o.points.length;
+    const xs = (i) => (n <= 1 ? L + (W - L - R) / 2 : L + ((i + 0.5) / n) * (W - L - R));
+    const thr = o.threshold && fin(o.threshold.value) ? o.threshold.value : null;
+    const [lo, hi] = niceRange([...o.points.map((p) => p.value), thr, 0], { zero: true, pad: 0.1 });
+    const ys = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const slot = (W - L - R) / Math.max(1, n);
+    const bw = Math.max(2.2, Math.min(18, slot * 0.62));
+    const y0 = ys(0);
+    let g = `<svg class="dv-svg" viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="${esc(o.aria || "해마다 그래프")}"><defs>${hatch(`${id}h`)}</defs>`;
+    for (const t of ticks(lo, hi)) {
+      if (Math.abs(t) < 1e-9) continue;
+      g += `<line class="dv-grid" x1="${L}" x2="${W - R}" y1="${ys(t)}" y2="${ys(t)}"/><text class="dv-ax" x="${L - 5}" y="${ys(t) + 4}" text-anchor="end">${t}</text>`;
+    }
+    g += `<line x1="${L}" x2="${W - R}" y1="${y0}" y2="${y0}" stroke="#0f172a" stroke-width="1.2"/><text class="dv-ax" x="${L - 5}" y="${y0 + 4}" text-anchor="end">0</text>`;
+    for (const [a, b] of runs(n, (i) => !fin(o.points[i].value))) {
+      const x0 = Math.max(L, xs(a) - slot * 0.45);
+      const x1 = Math.min(W - R, xs(b) + slot * 0.45);
+      g += `<rect x="${x0}" y="${T}" width="${Math.max(1.5, x1 - x0)}" height="${H - T - B}" fill="url(#${id}h)" opacity=".5"><title>${esc(o.points[a].statusText || "자료 없음")}</title></rect>`;
+    }
+    o.points.forEach((p, i) => {
+      if (!fin(p.value)) return;
+      const y = ys(p.value);
+      g += `<rect x="${xs(i) - bw / 2}" y="${Math.min(y, y0)}" width="${bw}" height="${Math.max(1.4, Math.abs(y - y0))}" fill="${p.color || "#64748b"}" rx="1.5"/>`;
+    });
+    if (thr != null) g += `<line x1="${L}" x2="${W - R}" y1="${ys(thr)}" y2="${ys(thr)}" stroke="#b91c1c" stroke-width="1.3" stroke-dasharray="5 4"/><text class="dv-ax" x="${W - R}" y="${ys(thr) - 4}" text-anchor="end" fill="#b91c1c">${esc(o.threshold.label || "")}</text>`;
+    // 눈·비 표식(막대 위 한 줄): 눈 = 눈송이, 비 = 물방울. 색만으로 구분하지 않도록 모양이 다르다.
+    o.points.forEach((p, i) => {
+      const ms = p.marks || [];
+      ms.forEach((m, k) => {
+        const cx = xs(i) + (k - (ms.length - 1) / 2) * 9;
+        const cy = 11;
+        if (m === "snow") g += `<g stroke="#2563eb" stroke-width="1.5" stroke-linecap="round"><path d="M${cx} ${cy - 5}v10M${cx - 4.3} ${cy - 2.5}l8.6 5M${cx - 4.3} ${cy + 2.5}l8.6-5"/></g>`;
+        else g += `<path d="M${cx} ${cy - 5.5}c0 0-4.4 5-4.4 7.6a4.4 4.4 0 0 0 8.8 0c0-2.6-4.4-7.6-4.4-7.6z" fill="#0e7490"/>`;
+      });
+    });
+    const step = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - R) / 44))));
+    o.points.forEach((p, i) => {
+      if (i % step !== 0 && i !== n - 1) return;
+      if (i !== n - 1 && n - 1 - i < step * 0.6) return;
+      g += `<text class="dv-ax" x="${xs(i)}" y="${H - 34}" text-anchor="middle">${esc(p.axis)}</text>`;
+      if (p.md) g += `<text class="dv-ax dv-ax2" x="${xs(i)}" y="${H - 22}" text-anchor="middle">${esc(p.md)}</text>`;
+      if (p.lunar) g += `<text class="dv-ax dv-ax2" x="${xs(i)}" y="${H - 10}" text-anchor="middle">${esc(p.lunar)}</text>`;
+    });
+    g += `<line class="dv-hv" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/></svg>`;
+    el.innerHTML = `${g}<div class="dv-tip" aria-live="polite">${esc(o.hint || "막대를 누르거나 ← → 키로 그해 값을 확인하세요")}</div>`;
+    const svg = el.querySelector("svg");
+    const hv = svg.querySelector(".dv-hv");
+    const tip = el.querySelector(".dv-tip");
+    const it = interact(svg, n, xs, (i) => { hv.setAttribute("x1", xs(i)); hv.setAttribute("x2", xs(i)); hv.setAttribute("visibility", "visible"); tip.innerHTML = o.tip(i); });
+    return { svg, pick: it.pick };
+  }
+
+  window.DViz = { esc, fin, rnd, fmt, sgn, SEL, CASE, MEAN, hourChart, yearChart, seriesChart, deltaChart, rainCells, heatmap, valueBars, niceRange };
 })();

@@ -14,13 +14,20 @@ import { StatsError, unknownStationMsg, toCsv } from "./stats-engine.mjs";
 import { CALENDAR_VERSION, LUNAR_RANGE, solarToLunar, ymdStr } from "./calendar-resolver.mjs";
 import { dailyYear, summarize, POLICY_VERSION, SAMPLE_POLICY, DAILY_FROM, HOURLY_FROM, STATUS_TEXT, summarizeVsRecent } from "./date-weather-engine.mjs";
 import { CALENDAR_KINDS, YEAR_MIN, YEAR_MAX, kindOf, resolveAll } from "./calendar-events.mjs";
+import { holidayAnalysis, HOLIDAY_VERSION } from "./date-holiday-engine.mjs";
 
-export const DATE_SERIES_VERSION = "date-series.2026-11-27.v2";
+export const DATE_SERIES_VERSION = "date-series.2026-11-28.v3"; // v3: kind=suneung(수능+학력고사 한 계열) · 점마다 exam · 명절 전용 holiday 패널
 export const DATE_SERIES_PATH = "/api/stats/date-series";
 const SOURCE = "기상청 ASOS 공식 일자료(관측지점 한 곳)";
-const KIND_IDS = CALENDAR_KINDS.map((k) => k.id); // csat | hakryeok | holiday | custom
+// suneung = 수능 + 학력고사를 한 계열로 이은 조회용 가상 종류(DB 의 csat·hakryeok 행은 그대로, 조회에서만 합친다).
+// csat·hakryeok 를 따로 부르는 기존 요청도 그대로 동작한다.
+export const MERGED_KIND = "suneung";
+export const MERGED_PARTS = ["csat", "hakryeok"];
+const KIND_IDS = [...CALENDAR_KINDS.map((k) => k.id), MERGED_KIND]; // csat | hakryeok | holiday | custom | suneung
 const KIND_SET = new Set(KIND_IDS);
-const KIND_LABEL = Object.fromEntries(CALENDAR_KINDS.map((k) => [k.id, k.label]));
+const KIND_LABEL = { ...Object.fromEntries(CALENDAR_KINDS.map((k) => [k.id, k.label])), [MERGED_KIND]: "수능일(학력고사)" };
+const kindMatches = (k, evKind) => (k === MERGED_KIND ? MERGED_PARTS.includes(kindOf(evKind)) : kindOf(evKind) === k);
+const EXAM_LABEL = { csat: "수능", hakryeok: "학력고사" };
 const MAX_SPAN = 131; // 1900~2050 전체를 한 번에 봐도 되게(음력 변환표 범위와 같음)
 
 export const kstToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -32,6 +39,7 @@ const r1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
 // 종류·이름으로 화면 제목의 앞말을 만든다('수능일'·'학력고사일'·'추석'·'명절·기념일').
 export function seriesName(kind, label) {
   if (label) return String(label);
+  if (kind === MERGED_KIND) return "수능일(학력고사)";
   if (kind === "csat") return "수능일";
   if (kind === "hakryeok") return "학력고사일";
   if (kind === "holiday") return "명절·기념일";
@@ -44,7 +52,7 @@ export function seriesName(kind, label) {
 export function seriesOf({ events = null, resolved = null, store, ctx, kind = "csat", label = null, fromYear, toYear }) {
   const k = KIND_SET.has(kind) ? kind : "csat";
   const lab = label ? String(label) : null;
-  const list = resolved || resolveAll((events || []).filter((e) => kindOf(e.kind) === k && (!lab || e.label === lab)), fromYear, toYear);
+  const list = resolved || resolveAll((events || []).filter((e) => kindMatches(k, e.kind) && (!lab || e.label === lab)), fromYear, toYear);
   // resolveAll 이 양력 날짜 오름차순으로 주지만, 직접 넘겨받은 목록도 같은 순서로 맞춘다(같은 날은 이름 순 — resolveAll 과 같은 규칙)
   const evs = list.slice().sort((a, b) => (a.solarDate === b.solarDate ? String(a.label).localeCompare(String(b.label), "ko") : a.solarDate < b.solarDate ? -1 : 1));
 
@@ -66,6 +74,7 @@ export function seriesOf({ events = null, resolved = null, store, ctx, kind = "c
       kind: e.kind ?? k,
       label: e.label ?? null,
       yearLabel: e.yearLabel ?? null,
+      exam: EXAM_LABEL[e.kind] ?? null, // 수능 | 학력고사 | null — 합친 계열에서 어느 시험인지(툴팁·배지용)
       note: e.note ?? null,
       oneOff: !!e.oneOff,
       year: e.year, // 양력 날짜의 해
@@ -155,10 +164,21 @@ export function seriesOf({ events = null, resolved = null, store, ctx, kind = "c
   const yl = points.map((p) => p.yearLabel).filter(Boolean);
   const yearLabelRange = yl.length >= 2 ? `${yl[0]}~${yl[yl.length - 1]}` : yl.length === 1 ? yl[0] : null;
 
+  // 명절·직접 추가: 이름이 다른 날은 절대 한 묶음으로 계산하지 않는다 — 이름별로 따로 전용 질문 패널을 만든다(없는 종류는 필드 자체를 안 줌).
+  let holiday, holidays;
+  if (k === "holiday" || k === "custom") {
+    const names = uniq(points.map((p) => p.label).filter(Boolean));
+    holidays = names.slice(0, 12).map((n) => holidayAnalysis({ label: n, points: points.filter((p) => p.label === n), store, ctx, fromYear, toYear }));
+    holiday = names.length === 1 ? holidays[0] : null;
+  }
+  const exams = k === MERGED_KIND ? { suneung: points.filter((p) => p.exam === "수능").length, hakryeok: points.filter((p) => p.exam === "학력고사").length } : undefined;
+
   return {
     points,
     missingYears,
+    ...(holidays ? { holiday, holidays, holidayVersion: HOLIDAY_VERSION } : {}),
     series: {
+      ...(exams ? { exams } : {}),
       kind: k,
       kindLabel: KIND_LABEL[k] || "",
       label: lab,
@@ -199,7 +219,7 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
   }
   function kindParam(q) {
     const raw = String(q.get("kind") ?? "").trim() || "csat";
-    if (!KIND_SET.has(raw)) throw new StatsError("특정일 종류(kind)는 csat·hakryeok·holiday·custom 중 하나입니다");
+    if (!KIND_SET.has(raw)) throw new StatsError("특정일 종류(kind)는 suneung·csat·hakryeok·holiday·custom 중 하나입니다");
     return raw;
   }
   const labelParam = (q) => { const s = String(q.get("label") ?? "").trim().slice(0, 120); return s || null; };
@@ -229,7 +249,7 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
     const { fromYear, toYear } = rangeParam(q, thisYear);
     if (!calendarStore) throw new StatsError("특정일 저장소를 쓸 수 없습니다", 503);
     const all = await calendarStore.list();
-    const picked = all.filter((e) => e.kind === kind && (!label || e.label === label));
+    const picked = all.filter((e) => kindMatches(kind, e.kind) && (!label || e.label === label));
     const resolved = resolveAll(picked, fromYear, toYear);
     const store = await statsData.get(st.station_id);
     if (!store.n) throw new StatsError("이 지점에는 공식 일자료가 없습니다", 404);
@@ -264,6 +284,7 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
     const columns = [
       { key: "y", label: "연도" },
       { key: "yl", label: "학년도" },
+      { key: "exam", label: "시험" },
       { key: "solar", label: "실제 양력 날짜" },
       { key: "lunar", label: "음력" },
       { key: "max", label: "최고기온(℃)" },
@@ -279,7 +300,7 @@ export function createDateSeriesApi({ statsData, calendarStore, stations, json, 
       { key: "name", label: "이름" },
     ];
     const rows = b.points.map((p) => ({
-      y: p.year, yl: p.yearLabel || "", solar: p.solarDate || "", lunar: p.lunarText || "",
+      y: p.year, yl: p.yearLabel || "", exam: p.exam || "", solar: p.solarDate || "", lunar: p.lunarText || "",
       max: p.dateStatus === "ok" ? num(p.values.max) : "", min: p.dateStatus === "ok" ? num(p.values.min) : "", avg: p.dateStatus === "ok" ? num(p.values.avg) : "",
       rain: p.dateStatus === "ok" ? num(p.values.rain) : "", nsnow: p.dateStatus === "ok" ? num(p.values.nsnow) : "",
       status: p.dateStatus === "ok" && !p.rowPresent ? "자료 없음" : STATUS_TEXT[p.dateStatus] || p.dateStatus,

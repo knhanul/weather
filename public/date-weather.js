@@ -24,8 +24,13 @@
   const PERIODS = [["recent5", "최근 5년"], ["recent10", "최근 10년"], ["recent20", "최근 20년"], ["recent30", "최근 30년"], ["all", "전체"], ["custom", "직접 지정"]];
   const today = kst();
   const st = { station: "108", cal: "solar", y: +today.slice(0, 4), m: +today.slice(5, 7), d: +today.slice(8, 10), leap: false, cmp: [], period: "recent10", to: THIS_YEAR - 1, from: THIS_YEAR - 10, hm: "ta", ym: "max", hk: "ta", alias: "", all: false, ev: "", evFrom: 1994 };
-  const EV_KINDS = [["csat", "수능일"], ["hakryeok", "학력고사일"], ["holiday", "명절·기념일"], ["custom", "직접 추가"]];
-  const EV_DEFAULT_FROM = { csat: 1994, hakryeok: 1981, holiday: 1990, custom: 1990 }; // 시드 첫 시행 학년도(창 기본값)
+  // 수능일과 학력고사일은 같은 개념(대입 시험일)이라 '수능일(학력고사)' 한 계열로 이어 본다(1981~). 예전 주소의 ev=csat·ev=hakryeok 도 이 화면으로 연다.
+  const EV_KINDS = [["suneung", "수능일(학력고사)"], ["holiday", "명절·기념일"], ["custom", "직접 추가"]];
+  const EV_DEFAULT_FROM = { suneung: 1981, holiday: 1990, custom: 1990 }; // 학력고사 첫 시행(1981-11-24)부터 · 명절은 1990
+  const EV_ALIAS = { csat: "suneung", hakryeok: "suneung" };
+  const evNormKind = (k) => EV_ALIAS[k] || k;
+  // 명절·직접 추가는 서로 다른 날(설날 vs 추석)을 한 그래프에 섞으면 뜻이 없으므로 이름이 비면 대표 하나로 연다(설날).
+  const EV_DEFAULT_NAME = { holiday: "설날" };
   let meta = null;
   let seq = 0;
   let D = null; // 일자료 응답(해마다 이날 · 앞뒤 15일 · 고른 해)
@@ -34,6 +39,7 @@
   let H = null; // 시간자료 응답
   let EV = null; // 특정일 모드 응답(/api/stats/date-series) — 그 특정일이 해마다 실제로 며칠이었는지 + 그날 값
   let EVI = null; // 특정일 이름 목록(종류별) — 이름 고르기 상자 채우기
+  let evTabKind = ""; // 마지막으로 탭을 정한 특정일 종류(종류가 바뀌면 기본 탭도 바꾼다)
   let evChartTab = "delta"; // 특정일 그래프 탭: delta(그 즈음 대비) | minmax(최고·최저)
   const cache = new Map();
   const getJson = (url) => {
@@ -90,8 +96,10 @@
     if (HM[q.get("hk")]) st.hk = q.get("hk");
     // 특정일 모드(ev=kind 또는 ev=kind|이름) — 없으면 ''. 모르는 종류는 무시(주소를 손으로 고쳐도 화면이 깨지지 않게)
     const evRaw = String(q.get("ev") || "");
-    const [evK, ...evL] = evRaw.split("|");
-    st.ev = EV_KINDS.some(([k]) => k === evK) ? (evL.join("|").trim() ? `${evK}|${evL.join("|").trim().slice(0, 60)}` : evK) : "";
+    const [evK0, ...evL] = evRaw.split("|");
+    const evK = evNormKind(evK0);
+    const evLab = evK === evK0 ? evL.join("|").trim().slice(0, 60) : "";
+    st.ev = EV_KINDS.some(([k]) => k === evK) ? (evLab || EV_DEFAULT_NAME[evK] ? `${evK}|${evLab || EV_DEFAULT_NAME[evK]}` : evK) : "";
     // 기간 시작: 주소 값 → 그 종류의 기본(수능 1994·학력고사 1981·명절 1990) → 1990. 특정일 모드가 아니면 건드리지 않는다.
     if (st.ev) st.evFrom = n("evfrom", 1900, 2050) ?? EV_DEFAULT_FROM[st.ev.split("|")[0]] ?? 1990;
     if (st.evFrom > THIS_YEAR) st.evFrom = THIS_YEAR;
@@ -240,7 +248,7 @@
     if (ds.hm) { st.hm = ds.hm; replaceView(); return renderHour(); }
     if (ds.ym) { st.ym = ds.ym; replaceView(); return renderYearChart(); }
     if (ds.evchart) {
-      evChartTab = ds.evchart === "minmax" ? "minmax" : "delta";
+      evChartTab = ds.evchart === "minmax" ? "minmax" : ds.evchart === "holiday" && isHol() ? "holiday" : "delta";
       const root = $("dsSeries");
       if (root) {
         root.querySelectorAll("[data-evchart]").forEach((b) => {
@@ -250,6 +258,8 @@
         });
         const delta = $("dsEvDeltaPane");
         const mm = $("dsEvMmPane");
+        const hp = $("dsEvHolPane");
+        if (hp) hp.hidden = evChartTab !== "holiday";
         if (delta) delta.hidden = evChartTab !== "delta";
         if (mm) mm.hidden = evChartTab !== "minmax";
       }
@@ -409,8 +419,8 @@
   // 칩/버튼이 가리키는 특정일 → 모드 키. 수능·학력고사는 시행일마다 이름이 달라(2027학년도 수능 …) 이름으로 좁히지 않는다.
   function evDefaultFrom(kind) { if (!st.ev) st.evFrom = EV_DEFAULT_FROM[kind] ?? 1990; return st.evFrom; }
   function evTarget(raw, kind) {
-    const k = kind || String(raw).split("|")[0];
-    const lab = String(raw).split("|").slice(1).join("|");
+    const k = evNormKind(kind || String(raw).split("|")[0]);
+    const lab = String(raw).split("|").slice(1).join("|") || EV_DEFAULT_NAME[k] || "";
     evDefaultFrom(k);
     return lab && (k === "holiday" || k === "custom") ? `${k}|${lab}` : k;
   }
@@ -434,27 +444,31 @@
     host.innerHTML = `<div class="sx-state">특정일 날씨를 불러오는 중…</div>`;
     const namesP = loadEvNames(evKind());
     try {
+      // 직접 추가: 이름이 비면 서로 다른 날을 섞지 않도록 첫 이름으로 좁혀 다시 연다(명절은 주소를 읽을 때 이미 설날로 정함)
+      if (evKind() === "custom" && !evLabel()) { const names = await namesP; if (my !== seq) return; if (names.length) { st.ev = `custom|${names[0]}`; return go(); } }
       const r = await getJson(`/api/stats/date-series?${evQuery()}`);
       if (my !== seq) return;
       EV = r;
       // 이름이 비어 있는데 같은 kind 에 이름이 여럿이면(예: holiday) 첫 이름으로 좁히지 않고 전체를 보여 준다 — 아래 '이름' 상자에서 고른다
       renderEv();
       // 이름 상자는 늦게 채워도 되므로 그린 뒤에 갱신(첫 그림이 늦어지지 않게)
-      namesP.then((names) => { if (my !== seq) return; const sel = $("dsEvName"); if (sel && names.length) { sel.innerHTML = `<option value="">전체 (${names.length}개)</option>${names.map((n) => `<option value="${E(n)}"${n === evLabel() ? " selected" : ""}>${E(n)}</option>`).join("")}`; sel.closest("div")?.removeAttribute("hidden"); } });
+      namesP.then((names) => { if (my !== seq) return; const sel = $("dsEvName"); if (sel && names.length) { sel.innerHTML = `${evKind() === "suneung" ? `<option value="">전체 (${names.length}개)</option>` : ""}${names.map((n) => `<option value="${E(n)}"${n === evLabel() ? " selected" : ""}>${E(n)}</option>`).join("")}`; sel.closest("div")?.removeAttribute("hidden"); } });
     } catch (e) {
       if (my !== seq) return;
       host.innerHTML = `<div class="sx-state err">특정일 날씨를 불러오지 못했습니다 · ${E(e.message)} <button type="button" id="dsRetry" class="sec">다시 시도</button> <button type="button" class="sec ds-evback" id="dsEvBack">날짜로 돌아가기</button></div>`;
     }
   }
   // 수능·학력고사는 '시행일', 명절·직접 추가는 '날짜'
-  const evWord = () => (evKind() === "csat" || evKind() === "hakryeok" ? "실제 시행일" : "실제 날짜");
+  const evWord = () => (evKind() === "suneung" ? "실제 시행일" : "실제 날짜");
   const evPointDate = (p) => `${dot(p.solarDate)}(${dow(p.solarDate)})`;
   const vsYearWord = (x) => (x?.yearLabel ? String(x.yearLabel) : x?.year != null ? `${x.year}년` : "");
-  function vsCardHtml(V, { name } = {}) {
+  function vsCardHtml(V, { name, plain = false } = {}) {
     const who = name || "당일";
+    // plain = 명절 등 보조 탭: '갑자기 추워졌다' 같은 수능일 이야기 문구 없이 기온 차이만 설명
+    const vsTitle = plain ? `${who} 기온은 직전 일주일과 얼마나 달랐을까?` : "그 즈음보다 정말 추웠을까?";
     if (!V || !V.n) {
       return `<section class="ds-vs" aria-label="그 즈음 대비">
-        <h3 class="ds-vstitle">그 즈음보다 정말 추웠을까?</h3>
+        <h3 class="ds-vstitle">${E(vsTitle)}</h3>
         <p class="ds-vslead">직전 7일 평균 기온과 ${E(who)} 당일 평균 기온을 비교합니다. 이 기간에는 비교할 자료가 부족합니다(직전 7일 중 4일 이상 관측이 있는 해만 셉니다).</p>
       </section>`;
     }
@@ -466,8 +480,8 @@
     const dropBit = hasDrop ? `<b>${E(vsYearWord(drop))}</b>${drop.solarDate ? `(${E(md(drop.solarDate))})` : ""} — 직전 7일 평균 ${fmt(drop.baseline_avg)}℃에서 당일 ${fmt(drop.day_avg)}℃로 ${sgn(drop.value)}℃` : "그 즈음보다 더 추워진 해는 없습니다";
     const riseBit = hasRise ? `<b>${E(vsYearWord(rise))}</b>${rise.solarDate ? `(${E(md(rise.solarDate))})` : ""} — 직전 7일 평균 ${fmt(rise.baseline_avg)}℃에서 당일 ${fmt(rise.day_avg)}℃로 ${sgn(rise.value)}℃` : "그 즈음보다 더 포근했던 해는 없습니다";
     return `<section class="ds-vs" aria-label="그 즈음 대비">
-      <h3 class="ds-vstitle">그 즈음보다 정말 추웠을까?</h3>
-      <p class="ds-vslead">직전 7일 평균 기온과 ${E(who)} 당일 평균 기온을 비교했습니다. 많은 사람이 느끼는 ‘갑자기 추워졌다’가 실제였는지 바로 볼 수 있습니다.</p>
+      <h3 class="ds-vstitle">${E(vsTitle)}</h3>
+      <p class="ds-vslead">직전 7일 평균 기온과 ${E(who)} 당일 평균 기온을 비교했습니다.${plain ? "" : " 많은 사람이 느끼는 ‘갑자기 추워졌다’가 실제였는지 바로 볼 수 있습니다."}</p>
       <div class="ds-vsstats">
         <div class="ds-vsstat cold"><p class="k">그 즈음보다 추웠던 해</p><p class="v">${V.colder.k}<small>/${V.n}해</small></p><p class="s">${pct(V.colder.share)}</p></div>
         <div class="ds-vsstat cold"><p class="k">갑작스런 추위(3℃ 이상)</p><p class="v">${V.suddenCold.k}<small>번</small></p><p class="s">자료 ${V.n}해 기준</p></div>
@@ -495,6 +509,13 @@
     });
   }
 
+  // 합친 계열(수능일(학력고사))에서 어느 시험인지·명절 이름을 점 이름 옆에 붙인다(툴팁·표 공용)
+  const isSun = () => (EV?.series?.kind || evKind()) === "suneung";
+  const isHol = () => !!EV?.holiday;
+  const examTag = (p) => (isSun() && p.exam ? ` <span class="ds-examtag ${p.exam === "학력고사" ? "hak" : "csat"}">${E(p.exam)}</span>` : "");
+  const ptName = (p) => `${E(p.yearLabel || `${p.year}년`)}${isSun() ? examTag(p) : p.label ? ` ${E(p.label)}` : ""}`;
+  const axisOf = (p) => { const y = p.yearLabel ? p.yearLabel.replace(/학년도$/, "") : String(p.year); return isSun() && p.exam === "학력고사" ? `${y}학` : y; };
+  const lunarSub = (p) => (p.lunarText ? `<br><span class="muted">${E(p.lunarText)}</span>` : "");
   function renderEvChart() {
     const el = $("dsEvChart");
     if (!EV || !el) return;
@@ -505,13 +526,13 @@
       unit: "℃", digits: 1, aria: `${evText()} 해마다 실제 날짜의 최고·최저기온`,
       series: SER,
       points: pts.map((p) => ({
-        year: p.yearLabel ? p.yearLabel.replace(/학년도$/, "") : String(p.year),
-        axis: p.yearLabel ? p.yearLabel.replace(/학년도$/, "") : String(p.year),
+        year: axisOf(p),
+        axis: axisOf(p), band: isSun() && p.exam === "학력고사",
         md: md(p.solarDate), solarDate: p.solarDate,
         values: { max: p.dateStatus === "ok" ? p.values.max : null, min: p.dateStatus === "ok" ? p.values.min : null },
         statusText: p.dateStatus === "ok" && !p.rowPresent ? "자료 없음" : STATUS(p.dateStatus),
       })),
-      tip: (i) => { const p = pts[i]; const ok = p.dateStatus === "ok"; const st0 = ok && !p.rowPresent ? "자료 없음" : STATUS(p.dateStatus); return `<b>${E(p.yearLabel || `${p.year}년`)}</b> · ${E(evPointDate(p))}${p.lunarText ? `<br><span class="muted">${E(p.lunarText)}</span>` : ""}<br>${ok && fin(p.values.max) ? `<span style="color:#dc2626">최고 <b>${fmt(p.values.max)}℃</b></span> · <span style="color:#2563eb">최저 <b>${fmt(p.values.min)}℃</b></span>` : E(st0)}`; },
+      tip: (i) => { const p = pts[i]; const ok = p.dateStatus === "ok"; const st0 = ok && !p.rowPresent ? "자료 없음" : STATUS(p.dateStatus); return `<b>${ptName(p)}</b> · ${E(evPointDate(p))}${lunarSub(p)}<br>${ok && fin(p.values.max) ? `<span style="color:#dc2626">최고 <b>${fmt(p.values.max)}℃</b></span> · <span style="color:#2563eb">최저 <b>${fmt(p.values.min)}℃</b></span>` : E(st0)}`; },
       onPick: () => { /* 표에서 같은 줄을 강조하지는 않는다(그래프는 읽기용) */ },
     });
   }
@@ -521,7 +542,7 @@
     const pts = EV.points;
     renderDeltaOf(el, pts.map((p) => ({
       year: p.year,
-      axis: p.yearLabel ? p.yearLabel.replace(/학년도$/, "") : String(p.year),
+      axis: axisOf(p), band: isSun() && p.exam === "학력고사",
       md: md(p.solarDate),
       value: p.vsRecent?.delta_avg ?? null,
       statusText: p.vsRecent?.delta_avg == null ? vsMiss(p) : "",
@@ -531,7 +552,7 @@
         const p = pts[i];
         const v = p.vsRecent;
         const ok = v && v.delta_avg != null;
-        return `<b>${E(p.yearLabel || `${p.year}년`)}</b> · ${E(evPointDate(p))}${p.lunarText ? `<br><span class="muted">${E(p.lunarText)}</span>` : ""}<br>${ok
+        return `<b>${ptName(p)}</b> · ${E(evPointDate(p))}${lunarSub(p)}<br>${ok
           ? `당일 평균 <b>${fmt(p.values.avg)}℃</b> · 직전 7일 평균 <b>${fmt(v.baseline_avg)}℃</b>(${v.n.avg}일)<br>그 즈음보다 <b style="color:${v.delta_avg < 0 ? "#1d4ed8" : v.delta_avg > 0 ? "#c2410c" : "inherit"}">${sgn(v.delta_avg)}℃</b>${v.delta_min != null ? ` <span class="muted">· 최저 ${sgn(v.delta_min)}℃</span>` : ""}`
           : E(vsMiss(p))}`;
       },
@@ -539,7 +560,8 @@
   }
   function renderEvCharts() {
     if (!EV) return;
-    if (evChartTab === "minmax") renderEvChart();
+    if (evChartTab === "holiday" && isHol()) renderHolChart();
+    else if (evChartTab === "minmax") renderEvChart();
     else renderEvDeltaChart();
   }
   function renderDayDeltaChart() {
@@ -578,6 +600,71 @@
   }
   const seg2 = () => `<div class="seg ds-seg" role="group">${EV_KINDS.map(([k, l]) => `<button type="button" data-evk="${k}" class="${k === evKind() ? "on" : ""}" aria-pressed="${k === evKind()}">${E(l)}</button>`).join("")}</div>`;
 
+
+  // ---------------------------------------------------------------- ⑧-b 명절·기념일 전용 패널(설날·추석·크리스마스 …) — 서버가 이름별로 계산한 H = EV.holiday
+  const dowOf = (ymd) => `${md(ymd)}(${dow(ymd)})`;
+  const pctTxt = (v) => (v == null ? "–" : `${fmt(v, 0)}%`);
+  function holQuestionCard(q) {
+    const t = q.trend || {};
+    const tr = t.recent && t.recent.n && t.before && t.before.n ? `최근 10년 ${t.recent.k}/${t.recent.n} · 그 이전 ${t.before.k}/${t.before.n}` : "";
+    const ex = q.extra || {};
+    const parts = [];
+    if (ex.snowYears || ex.rainYears) parts.push(`눈 ${ex.snowYears?.length ?? 0}번 · 비 ${ex.rainYears?.length ?? 0}번`);
+    if (ex.clearYears) parts.push(`맑음 ${ex.clearYears.length} · 구름 많음 ${ex.cloudyYears.length} · 비 ${ex.rainYears.length}${ex.dryYears.length ? ` · 일조 자료 없음 ${ex.dryYears.length}` : ""}`);
+    return `<div class="ds-vsstat hol"><p class="k">${E(q.question)}</p><p class="v">${q.n ? q.k : "–"}<small>${q.n ? `/${q.n}해` : "자료 부족"}</small></p><p class="s">${q.n ? `${E(q.yes || "해당")} ${pctTxt(q.share)}` : "표본 없음"}${parts.length ? ` · ${E(parts.join(" · "))}` : ""}${tr ? `<br>${E(tr)}` : ""}${q.unknownYears?.length ? `<br><span class="muted">관측이 없어 센 수에서 뺀 해 ${q.unknownYears.length}개</span>` : ""}</p></div>`;
+  }
+  function holPanelHtml(H) {
+    const last = H.rows[H.rows.length - 1];
+    const range = last ? `<b>${last.year}년 ${E(H.label || "")} 연휴</b>(전날~다음날) ${E(dowOf(last.from))} ~ ${E(dowOf(last.to))} · ${E(H.label || "")} ${E(dowOf(last.solarDate))}${last.lunarShort ? ` (${E(last.lunarShort.replace("음", "음력 ").replace(".", "월 "))}일)` : ""}` : "";
+    const notes = H.questions.flatMap((q) => (q.notable || []).map((n) => n.text)).filter(Boolean);
+    return `<section class="ds-vs ds-hol" aria-label="${E(H.label || "명절")} 질문">
+      <h3 class="ds-vstitle">${E(H.title)}</h3>
+      <p class="ds-vslead">${E(H.subtitle)}</p>
+      ${range ? `<p class="ds-holrange">${range}</p>` : ""}
+      <div class="ds-vsstats">${H.questions.map(holQuestionCard).join("")}</div>
+      ${notes.length ? `<ul class="ds-holnotes">${notes.map((t) => `<li>${E(t)}</li>`).join("")}</ul>` : ""}
+      ${H.limits?.length ? `<details class="ds-hollimits"><summary>이 질문의 한계</summary><ul>${H.limits.map((t) => `<li>${E(t)}</li>`).join("")}</ul></details>` : ""}
+    </section>`;
+  }
+  function holTip(H, r) {
+    const pr = H.profile;
+    const colorOfCls = H.chart.classes.find((c) => c.id === r.chartClass)?.color || "inherit";
+    const head = `<b>${E(r.year)}년 ${E(H.label || "")}</b> · ${E(dowOf(r.solarDate))}${r.lunarText ? `<br><span class="muted">${E(r.lunarText)}</span>` : ""}<br><span class="muted">연휴 ${E(dowOf(r.from))}~${E(dowOf(r.to))}</span>`;
+    const wetBits = [];
+    if (r.snowDays?.length) wetBits.push(`눈 ${r.snowDays.map(md).join("·")}`);
+    if (r.rainDays?.length) wetBits.push(`비 ${r.rainDays.map(md).join("·")}`);
+    const wet = wetBits.length ? `연휴 ${wetBits.join(" · ")}` : r.travelWet === false ? "연휴 눈·비 없음" : "연휴 눈·비 자료 일부 없음";
+    const cls = r.chartClassLabel ? ` <b style="color:${colorOfCls}">${E(r.chartClassLabel)}</b>` : "";
+    if (pr === "seollal") return `${head}<br>연휴 중 최저 <b>${tv(r.minMin)}℃</b>${cls}<br>${E(wet)}<br>${E(H.label || "")} 당일 최저 ${tv(r.day.min)}℃ · 최고 ${tv(r.day.max)}℃`;
+    if (pr === "chuseok") return `${head}<br>당일 일조 <b>${tv(r.day.sun)}시간</b> · 강수 ${tv(r.day.rain)}mm${cls}<br>${E(wet)}<br>연휴 중 최고 ${tv(r.maxMax)}℃${r.lateHeat ? ` <b style="color:#b91c1c">늦더위</b>` : ""}`;
+    if (pr === "christmas") return `${head}<br>당일 신적설 <b>${tv(r.day.nsnow)}cm</b>${cls}<br>최저 ${tv(r.day.min)}℃ · 최고 ${tv(r.day.max)}℃`;
+    return `${head}<br>당일 평균 <b>${tv(r.day.avg)}℃</b>${cls}<br>강수 ${tv(r.day.rain)}mm`;
+  }
+  function renderHolChart() {
+    const el = $("dsEvHol");
+    const H = EV?.holiday;
+    if (!el || !H) return;
+    const rows = H.rows;
+    if (!rows.length) { el.innerHTML = ""; return; }
+    V.valueBars(el, {
+      unit: H.chart.unit, digits: 1, aria: `${H.label || ""} 해마다 ${H.chart.label}`,
+      threshold: H.chart.threshold,
+      hint: `막대 = ${H.chart.label}. 막대를 누르거나 ← → 키로 그해 ${H.label || "명절"}을 확인하세요.`,
+      points: rows.map((r) => ({
+        axis: String(r.year), md: md(r.solarDate), lunar: r.lunarShort || "",
+        value: r.chartValue, color: H.chart.classes.find((c) => c.id === r.chartClass)?.color || "#94a3b8",
+        marks: [...(r.travelSnow === true && H.profile !== "christmas" ? ["snow"] : []), ...(r.travelWet === true && r.travelSnow !== true && H.profile !== "christmas" ? ["rain"] : [])],
+        statusText: "자료 없음",
+      })),
+      tip: (i) => holTip(H, rows[i]),
+    });
+  }
+  function holLegend(H) {
+    const lg = H.chart.classes.map((c) => `<span><i style="background:${c.color};height:10px;width:10px;border-radius:2px"></i>${E(c.label)}</span>`).join("");
+    const marks = H.profile === "christmas" ? "" : `<span><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><g stroke="#2563eb" stroke-width="1.5" stroke-linecap="round"><path d="M6 1v10M2.3 3.5l7.4 5M2.3 8.5l7.4-5"/></g></svg>연휴에 눈</span><span><svg viewBox="0 0 12 14" width="10" height="12" aria-hidden="true"><path d="M6 1C6 1 1.5 6.6 1.5 9.2a4.5 4.5 0 0 0 9 0C10.5 6.6 6 1 6 1Z" fill="#0e7490"/></svg>연휴에 비</span>`;
+    return `<p class="ds-evlegend">${lg}${marks}<span class="muted">x축 = 연도 / 양력 월·일 / 음력 월·일</span></p>`;
+  }
+
   function renderEv() {
     const host = $("dsSeries");
     if (!EV) return;
@@ -604,25 +691,36 @@
       const my = EV.missingYears;
       lines.push(`${per} 중 이 특정일이 없던 해 ${my.length}개${my.length <= 12 ? `: ${my.join("·")}` : ` (${my[0]}~${my[my.length - 1]})`}.`);
     }
+    const HOL = EV.holiday || null; // 명절·직접 추가를 한 이름으로 볼 때의 전용 질문 패널(서버 계산)
+    if (evTabKind !== evKind()) { evTabKind = evKind(); evChartTab = HOL ? "holiday" : "delta"; }
+    if (!HOL && evChartTab === "holiday") evChartTab = "delta";
+    const exams = EV.series.exams;
     const rows = pts.slice().reverse(); // 최근 해부터
     const num = (v, d = 1) => (fin(v) ? fmt(v, d) : `<span class="muted">–</span>`);
     const stat = (p) => (p.dateStatus === "ok" ? p.rowPresent ? "자료 있음" : "자료 없음" : STATUS(p.dateStatus));
     host.innerHTML = `
       <div class="ds-evhead">
         <h3 class="ds-h">${E(name)} 날씨 ${window.InfoTip.sub(`${W.fromYear}~${W.toYear}년 · ${evWord()} 기준`, `해마다 그 특정일의 실제 양력 날짜를 따라가며 그날 하루의 공식 일자료를 봅니다(주변 날짜를 섞지 않음)`, { label: "기준" })}</h3>
-        <p class="ds-evsub"><b>${E(`${W.fromYear}~${W.toYear}년 · ${evWord()} 기준`)}</b> · ${E(stn.station_name)}(${E(stn.station_id)}) 지점 한 곳의 관측 · ${pts.length}개 점${W.dataFrom && W.dataFrom !== W.fromYear ? `(자료 ${W.dataFrom}~${W.dataTo}년)` : ""}${EV.series.label ? ` · 이름 ${E(EV.series.label)}` : ""}</p>
+        <p class="ds-evsub"><b>${E(`${W.fromYear}~${W.toYear}년 · ${evWord()} 기준`)}</b> · ${E(stn.station_name)}(${E(stn.station_id)}) 지점 한 곳의 관측 · ${pts.length}개 점${W.dataFrom && W.dataFrom !== W.fromYear ? `(자료 ${W.dataFrom}~${W.dataTo}년)` : ""}${EV.series.label ? ` · 이름 ${E(EV.series.label)}` : ""}${exams ? ` · 학력고사 ${exams.hakryeok}회 + 수능 ${exams.suneung}회를 이어서 봅니다` : ""}</p>
         <div class="ds-evtools">
           <div><button type="button" class="ds-evback" data-ev-back="1">날짜로 돌아가기</button></div>
-          ${EV.series.label ? `<div class="ds-evback2"><button type="button" class="sec" data-evk="${E(evKind())}">${E(EV_KINDS.find(([k]) => k === evKind())?.[1] || "")} 전체 보기</button></div>` : ""}
+          ${EV.series.label && evKind() === "suneung" ? `<div class="ds-evback2"><button type="button" class="sec" data-evk="${E(evKind())}">${E(EV_KINDS.find(([k]) => k === evKind())?.[1] || "")} 전체 보기</button></div>` : ""}
         </div>
       </div>
-      ${vsCardHtml(S.vsRecent, { name })}
+      ${HOL ? holPanelHtml(HOL) : vsCardHtml(S.vsRecent, { name })}
       ${pts.length ? `<div class="ds-evcharts">
         <div class="ds-tabs" role="tablist" aria-label="그래프 종류">
+          ${HOL ? `<button type="button" role="tab" data-evchart="holiday" class="${evChartTab === "holiday" ? "on" : ""}" aria-selected="${evChartTab === "holiday"}">${E(HOL.label || name)} 해마다</button>` : ""}
           <button type="button" role="tab" data-evchart="delta" class="${evChartTab === "delta" ? "on" : ""}" aria-selected="${evChartTab === "delta"}">그 즈음(직전 7일) 대비 변화</button>
           <button type="button" role="tab" data-evchart="minmax" class="${evChartTab === "minmax" ? "on" : ""}" aria-selected="${evChartTab === "minmax"}">최고·최저기온 역대</button>
         </div>
+        ${HOL ? `<div class="ds-evpane" id="dsEvHolPane" ${evChartTab !== "holiday" ? "hidden" : ""}>
+          ${holLegend(HOL)}
+          <div class="sx-chart" id="dsEvHol"></div>
+          <p class="ds-note">막대 하나 = 그해 ${E(HOL.label || "이 날")}. ${E(HOL.chart.label)}${HOL.chart.threshold ? `(빨간 점선 = ${E(HOL.chart.threshold.label)})` : ""}. 막대 위 표식은 연휴(전날~다음날) 눈·비입니다. 값이 없는 해는 다른 날로 채우지 않고 세지 않습니다.</p>
+        </div>` : ""}
         <div class="ds-evpane" id="dsEvDeltaPane" ${evChartTab !== "delta" ? "hidden" : ""}>
+          ${HOL ? vsCardHtml(S.vsRecent, { name, plain: true }) : ""}
           ${vsLegend()}
           <div class="sx-chart" id="dsEvDelta"></div>
           <p class="ds-note">막대 하나 = 그해 그 특정일 평균기온 − 직전 7일 평균. 0℃ 선보다 아래(파랑)면 그 즈음보다 추웠고, 위(주황)면 더 포근했습니다. 직전 7일 중 관측이 4일 미만인 해는 비웁니다.</p>
@@ -634,7 +732,7 @@
         </div>
       </div>` : ""}
       ${lines.length ? `<ol class="ds-evsum">${lines.map((t) => `<li>${t}</li>`).join("")}</ol>` : (!pts.length ? `<p class="muted">이 기간에는 이 특정일이 없습니다 — 기간(시작 연도)을 넓혀 보세요.</p>` : "")}
-      ${pts.length ? `<details class="sx-table ds-evtable"><summary>표로 보기 · 최근 해부터</summary><div class="sx-table-wrap"><table><thead><tr><th>학년도</th><th>실제 양력 날짜</th><th>음력</th><th>최고(℃)</th><th>최저(℃)</th><th>평균(℃)</th><th>그 즈음(℃)</th><th>편차(℃)</th><th>강수(mm)</th><th>신적설(cm)</th><th>상태</th><th>이름</th></tr></thead><tbody>${rows.map((p) => `<tr class="${p.dateStatus !== "ok" || !p.rowPresent ? "dim" : ""}"><td>${E(p.yearLabel || `${p.year}년`)}</td><td>${E(evPointDate(p))}</td><td class="muted">${E(p.lunarText || "–")}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.max) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.min) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.avg) : "–"}</td><td class="num">${num(p.vsRecent?.baseline_avg)}</td><td class="num">${p.vsRecent?.delta_avg == null ? `<span class="muted">–</span>` : sgn(p.vsRecent.delta_avg)}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.rain) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.nsnow) : "–"}</td><td>${E(stat(p))}</td><td class="muted">${E(p.note || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
+      ${pts.length ? `<details class="sx-table ds-evtable"><summary>표로 보기 · 최근 해부터</summary><div class="sx-table-wrap"><table><thead><tr><th>${isSun() ? "학년도·시험" : "연도"}</th><th>실제 양력 날짜</th><th>음력</th><th>최고(℃)</th><th>최저(℃)</th><th>평균(℃)</th><th>그 즈음(℃)</th><th>편차(℃)</th><th>강수(mm)</th><th>신적설(cm)</th><th>상태</th><th>이름</th></tr></thead><tbody>${rows.map((p) => `<tr class="${p.dateStatus !== "ok" || !p.rowPresent ? "dim" : ""}"><td>${E(p.yearLabel || `${p.year}년`)}${examTag(p)}</td><td>${E(evPointDate(p))}</td><td class="muted">${E(p.lunarText || "–")}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.max) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.min) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.avg) : "–"}</td><td class="num">${num(p.vsRecent?.baseline_avg)}</td><td class="num">${p.vsRecent?.delta_avg == null ? `<span class="muted">–</span>` : sgn(p.vsRecent.delta_avg)}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.rain) : "–"}</td><td class="num">${p.dateStatus === "ok" ? num(p.values.nsnow) : "–"}</td><td>${E(stat(p))}</td><td class="muted">${E(p.note || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
       <div class="sx-tools"><span class="muted">같은 계산 결과${window.InfoTip.btn("그래프·요약·표·CSV 는 같은 서버 계산 결과입니다.", { label: "CSV 안내" })}</span><a class="dl-chip-btn" href="/api/stats/date-series?${evQuery()}&format=csv" download>${E(name)} CSV</a></div>
       <details class="sx-rules"><summary>계산 기준</summary><ul>
         <li>특정일 날짜 = 관리 › 캘린더 관리에 등록한 표를 해석한 <b>그해 실제 양력 날짜</b>(음력 규칙인 설날·추석은 그해 음력 날짜의 양력 날짜). 화면에서 날짜를 다시 계산하지 않습니다.</li>
@@ -671,7 +769,7 @@
     const evs = calOf(s.solarDate);
     // 고른 날짜가 특정일과 같은 날이면 '수능일 날씨를 해마다 실제 날짜로 보기' 버튼을 함께 둔다(그 특정일 모드로 전환)
     const evLine = evs.length ? `<p class="ds-evline">${evs.map((e) => `<b>${E(e.label)}</b>${e.note ? ` <small>${E(e.note)}</small>` : ""}`).join(" <span class=\"ds-evdot\">·</span> ")}</p>
-      <p class="ds-evline ds-evline-b">${evs.map((e) => `<button type="button" class="sec ds-evgo" data-ev-go="${E(evTarget(`${e.kind}|${e.label}`, e.kind))}">${E(`${e.kind === "csat" ? "수능일" : e.kind === "hakryeok" ? "학력고사일" : e.label} 날씨를 해마다 실제 날짜로 보기`)} ›</button>`).join(" ")}</p>` : "";
+      <p class="ds-evline ds-evline-b">${evs.map((e) => `<button type="button" class="sec ds-evgo" data-ev-go="${E(evTarget(`${e.kind}|${e.label}`, e.kind))}">${E(`${e.kind === "csat" || e.kind === "hakryeok" ? "수능일(학력고사)" : e.label} 날씨를 해마다 실제 날짜로 보기`)} ›</button>`).join(" ")}</p>` : "";
     $("dsCard").innerHTML = `<div class="ds-card"><div><p class="ds-k">고른 날짜</p><h3 class="ds-title">${title}</h3>${evLine}<p>${when}</p>${warn}</div>
       <dl class="ds-dl"><div><dt>관측지점</dt><dd>${E(stn.station_name)} (${E(stn.station_id)})${stn.region ? ` · ${E(stn.region)}` : ""} <small>지점 한 곳의 관측</small></dd></div><div><dt>해마다 볼 날</dt><dd>${E(specLabel())} <small>· ${E(D.window.label)} ${D.dateCounts.requested}개 해${D.dateCounts.nodate ? ` (그 날짜가 있는 해 ${D.dateCounts.exists}개)` : ""}</small></dd></div><div><dt>자료 범위</dt><dd>일자료 ${D.dailyFrom.slice(0, 4)}~${dot(stn.dailyLast)} / 시간자료 ${D.hourlyFrom.slice(0, 4)}~ ${window.InfoTip.btn("'전체'는 이 서비스가 가진 범위이며 기상청 전체 역사가 아닙니다.", { label: "자료 범위" })}</dd></div></dl></div>`;
   }
