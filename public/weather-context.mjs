@@ -175,7 +175,7 @@ function meaningHtml(d) {
   const [label, cls] = MEANING_STATUS[m.status] || ["", ""];
   const period = (p, name) =>
     `<li><b>${name}</b> (${p.from}~${p.to}): ${p.years ? `${p.holds}/${p.years}년 맞음` : "판정된 해 없음"}${p.metricLabel ? ` · ${E(h.metric.label)} ${E(p.metricLabel)}` : ""}</li>`;
-  return `<div class="wc-meaning"><p class="wc-badge ${cls}">${E(label)}</p><p class="wc-lead">${E(m.headline)}</p><h3>여러 해에도 그랬을까?</h3><p class="wc-big">${h.years ? `${h.holds}/${h.years}년 맞음` : "판정된 해 없음"}</p><p class="wc-note">${h.from}~${h.to}년 중 판정할 수 있었던 ${h.years}개 해${h.near !== null ? ` · 절기 ±7일 안에 실제로 온 해 ${h.near}년` : ""}${h.unavailable ? ` · 자료 부족 ${h.unavailable}개 해 제외` : ""}</p><ul class="wc-periods">${period(h.early, "1970년대")}${period(h.recent, "최근 10년")}</ul></div>`;
+  return `<div class="wc-meaning"><p class="wc-badge ${cls}">${E(label)}</p><p class="wc-lead">${E(m.headline)}</p>${m.note ? `<p class="wc-note">${E(m.note)}</p>` : ""}<h3>여러 해에도 그랬을까?</h3><p class="wc-big">${h.years ? `${h.holds}/${h.years}년 맞음` : "판정된 해 없음"}</p><p class="wc-note">${h.from}~${h.to}년 중 판정할 수 있었던 ${h.years}개 해${h.near !== null ? ` · 절기 ±7일 안에 실제로 온 해 ${h.near}년` : ""}${h.unavailable ? ` · 자료 부족 ${h.unavailable}개 해 제외` : ""}</p><ul class="wc-periods">${period(h.early, "1970년대")}${period(h.recent, "최근 10년")}</ul></div>`;
 }
 function seasonHtml(d) {
   const s = d.selected,
@@ -315,7 +315,7 @@ export function mountWeatherContext(
     get("/api/stations")
       .then((d) => {
         if (stopped) return;
-        const rows = Array.isArray(d) ? d : d.stations || [];
+        const rows = Array.isArray(d) ? d : d.data || d.stations || []; // /api/stations 는 { data: [...] }
         const sel = form.querySelector("[name=station]");
         if (rows.length)
           sel.innerHTML = rows

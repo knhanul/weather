@@ -168,12 +168,16 @@ function seasonCheck(r, year, name, term) {
     headline = `${md(from)} 이전부터 이미 ${rule.season} 기온이라 ${name} 무렵엔 벌써 ${rule.season}이었어요`;
   else if (status === "fails" && !complete)
     headline = knownStart
-      ? `실제 ${rule.season}은 ${dayDiffText(lagNow, name)} 시작한 것으로 보여요 (${md(knownStart)}, 잠정 — ${md(to)}까지 9일 평균이 ${rule.thr}℃ ${rule.up ? "아래" : "위"}로 돌아가지 않아야 확정)`
+      ? `실제 ${rule.season}은 ${dayDiffText(lagNow, name)} 시작한 것으로 보여요 (${md(knownStart)}, 잠정)`
       : `${name} 뒤에도 9일 평균이 ${rule.thr}℃ ${rule.up ? "아래" : "위"}라 아직 실제 ${rule.season}이 오지 않았어요`;
   else headline = `실제 ${rule.season}은 ${dayDiffText(lag, name)} 시작했어요 (${md(start)})`;
+  const note = complete
+    ? null
+    : `잠정: ${md(to)}까지 9일 평균이 ${rule.thr}℃ ${rule.up ? "아래" : "위"}로 다시 돌아가지 않아야 시작일이 확정돼요.${status === "fails" ? ` ${name} 뒤에 이미 ${rule.thr}℃ ${rule.up ? "아래" : "위"}였던 날이 있어 '${name}까지 시작'은 아님으로 확정이에요.` : ""}`;
   return {
     ...base,
     status,
+    note,
     start: complete ? start : knownStart,
     provisional: !complete,
     already,
