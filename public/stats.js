@@ -506,7 +506,7 @@
     const other = st === "159" ? "108" : "159";
     const regionHref = `#/stats/region?${new URLSearchParams({ stations: `${st},${other}`, view: "period", period: "season:summer" })}`;
     const [heat, wk, recs, wkLong] = extra;
-    const lq = (view) => `#/stats/life?${new URLSearchParams({ view, station: st })}`;
+    const lq = (view) => `#/stats/life?${new URLSearchParams({ view, station: st, from: String(dailyFirstYear(st)), to: String(+r.asOf.slice(0, 4)) })}`;
     const extraCards = [];
     if (heat) {
       const { main: d, sub } = qPick(heat.firstDeltaLong, heat.firstDelta);
@@ -1187,19 +1187,21 @@
     const rows = r.rows;
     const labels = rows.map((x) => String(x.year));
     const ok = (x) => x.status === "complete";
-    const fd = r.firstDelta;
+    const { main: fd, sub: fdSub } = qPick(r.firstDeltaLong, r.firstDelta);
+    const { main: ld, sub: ldSub } = qPick(r.lastDeltaLong, r.lastDelta);
+    const { main: cd, sub: cdSub } = qPick(r.countDeltaLong, r.countDelta);
     const s = r.summary;
     const shiftTxt = (d) => (d.available ? (d.delta < 0 ? `${Math.abs(d.delta)}일 빨라짐` : d.delta > 0 ? `${d.delta}일 늦어짐` : "같음") : "비교 안 함");
     const key = [
-      `<div><span>첫 30℃ 이상 날(평균)</span><b class="${fd.available && fd.delta < 0 ? "up" : ""}">${E(shiftTxt(fd))}</b><small>${fd.available ? `${fd.baseline.from}~${fd.baseline.to}년 ${posToMdC(fd.baseline.mean)} → ${fd.recent.from}~${fd.recent.to}년 ${posToMdC(fd.recent.mean)}` : E(fd.reason || "")}</small></div>`,
-      `<div><span>마지막 30℃ 이상 날(평균)</span><b>${E(shiftTxt(r.lastDelta))}</b><small>${r.lastDelta.available ? `${posToMdC(r.lastDelta.baseline.mean)} → ${posToMdC(r.lastDelta.recent.mean)}` : E(r.lastDelta.reason || "")}</small></div>`,
-      `<div><span>30℃ 이상인 날 수(평균)</span><b class="${r.countDelta.available && r.countDelta.delta > 0 ? "up" : ""}">${r.countDelta.available ? signedPlain(r.countDelta.delta, "일") : "비교 안 함"}</b><small>${r.countDelta.available ? `${num(r.countDelta.baseline.mean, 1)}일 → ${num(r.countDelta.recent.mean, 1)}일` : E(r.countDelta.reason || "")}</small></div>`,
+      `<div><span>첫 30℃ 이상 날(평균)</span><b class="${fd.available && fd.delta < 0 ? "up" : ""}">${E(shiftTxt(fd))}</b><small>${fd.available ? `${fd.baseline.from}~${fd.baseline.to}년 ${posToMdC(fd.baseline.mean)} → ${fd.recent.from}~${fd.recent.to}년 ${posToMdC(fd.recent.mean)}` : E(fd.reason || "")}</small>${qSub(fdSub, fdSub ? shiftTxt(fdSub) : "")}</div>`,
+      `<div><span>마지막 30℃ 이상 날(평균)</span><b>${E(shiftTxt(ld))}</b><small>${ld.available ? `${posToMdC(ld.baseline.mean)} → ${posToMdC(ld.recent.mean)}` : E(ld.reason || "")}</small>${qSub(ldSub, ldSub ? shiftTxt(ldSub) : "")}</div>`,
+      `<div><span>30℃ 이상인 날 수(평균)</span><b class="${cd.available && cd.delta > 0 ? "up" : ""}">${cd.available ? signedPlain(cd.delta, "일") : "비교 안 함"}</b><small>${cd.available ? `${num(cd.baseline.mean, 1)}일 → ${num(cd.recent.mean, 1)}일` : E(cd.reason || "")}</small>${qSub(cdSub, cdSub ? signedPlain(cdSub.delta, "일") : "")}</div>`,
       s.earliest ? `<div><span>가장 일찍 온 해</span><b>${s.earliest.year}년 ${md(s.earliest.first)}</b><small>비교한 ${s.completeYears}개 연도 중${MISS(s.earliest) ? ` · ${E(MISS(s.earliest))}` : ""}</small></div>` : "",
       r.ongoing && r.ongoing.first ? `<div><span>올해(${r.ongoing.year}년, 진행 중)</span><b>${md(r.ongoing.first)}</b><small>${md(r.ongoing.until)}까지 ${r.ongoing.countSoFar}일</small></div>` : "",
     ].join("");
     const has = rows.some((x) => ok(x) && x.first);
     out.innerHTML = `<h2 class="sx-q">${E(stName(state.station))}, 더위가 더 일찍 찾아올까?${window.InfoTip.sub(`최고 30℃ 이상 · 공식 일자료`, `매년 처음·마지막으로 일최고기온 30℃ 이상이었던 날(서비스 기준 — 여름 시작·폭염특보 기준 아님) · 공식 일자료`, { label: "기준" })}</h2>
-      <div class="sx-key">${key}</div><ul class="sx-text">${txtLines(r.text)}</ul>${incWarn(s.incomplete)}${missWarn(s.missing1, "일", "빠진 날이 30℃ 이상이었는지는 알 수 없어 일수·첫날·마지막 날은 남은 날 기준")}
+      <div class="sx-key">${key}</div><ul class="sx-text">${txtLines(r.textLong || r.text)}</ul>${incWarn(s.incomplete)}${missWarn(s.missing1, "일", "빠진 날이 30℃ 이상이었는지는 알 수 없어 일수·첫날·마지막 날은 남은 날 기준")}
       ${s.noEventYears.length ? `<p class="sx-warn">30℃ 이상인 날이 없었던 해(날짜 평균에서 뺌): ${E(s.noEventYears.join(", "))}</p>` : ""}
       ${has ? `<div class="sx-chart" id="lxChart"></div>${legendHtml([{ label: "첫 30℃ 이상 날", color: COLORS[1] }, { label: "마지막 30℃ 이상 날", color: COLORS[0] }, { label: "자료 부족·진행 중", cls: "box" }])}<div class="sx-chart" id="lxChart2"></div>${legendHtml([{ label: "30℃ 이상인 날 수(일) · 막대", color: "#c2410c", cls: "bar" }])}` : stateHtml("표시할 연도가 없습니다.")}
       ${csvLink(url)}${tableHtml(r.table, (row, i) => rows[i].status !== "complete")}${rulesList(r.rules, DAILY_RULES())}`;
@@ -1228,11 +1230,11 @@
     const wet = r.kind === "wet";
     const q = wet ? "비가 가장 오래 이어진 때는?" : "비가 오지 않은 날이 가장 오래 이어진 때는?";
     const top = r.top.slice(0, 10);
-    const d = r.delta;
-    out.innerHTML = `<h2 class="sx-q">${E(stName(state.station))}, ${q}${window.InfoTip.sub(`공식 일자료 ${E(r.record.from)}~${E(r.record.to)}`, `${E(r.kindLabel)} · 자료 없는 날이 끼면 앞뒤를 잇지 않음 · 공식 일자료 ${E(r.record.from)}~${E(r.record.to)}`, { label: "기준" })}</h2>
+    const { main: d, sub } = qPick(r.deltaLong, r.delta);
+    out.innerHTML = `<h2 class="sx-q">${E(stName(state.station))}, ${q}${window.InfoTip.sub(`공식 일자료 ${E(r.record.from)}~${E(r.record.to)}`, `${E(r.kindLabel)} · 자료 없는 날이 끼면 앞뒤를 잇지 않음 · 공식 일자료 ${E(r.record.from)}~${E(r.record.to)} · 해마다 가장 긴 기간의 평균은 온전한 해가 8개 이상인 가장 이른 10년 대비(작은 회색 줄은 1990년대 대비)`, { label: "기준" })}</h2>
       <div class="sx-key">${top[0] ? `<div><span>보유 기간 최장</span><b>${top[0].len}일</b><small>${ymdDot(top[0].start)}~${ymdDot(top[0].end)}${top.filter((t) => t.rank === 1).length > 1 ? " 외 동률" : ""}</small></div>` : ""}
         ${r.summary.longest ? `<div><span>연도별 가장 긴 해</span><b>${r.summary.longest.len}일</b><small>${r.summary.longest.year}년 (${md(r.summary.longest.runStart)}~${md(r.summary.longest.runEnd)})</small></div>` : ""}
-        <div><span>해마다 가장 긴 기간(평균) · 1990년대 대비</span><b>${d.available ? signedPlain(d.delta, "일") : "비교 안 함"}</b><small>${d.available ? `${num(d.baseline.mean, 1)}일 → ${num(d.recent.mean, 1)}일 (${d.recent.from}~${d.recent.to})` : E(d.reason || "")}</small></div></div>
+        <div><span>해마다 가장 긴 기간(평균)${d.available ? ` · ${d.baseline.from}년대 대비` : ""}</span><b>${d.available ? signedPlain(d.delta, "일") : "비교 안 함"}</b><small>${d.available ? `${num(d.baseline.mean, 1)}일 → ${num(d.recent.mean, 1)}일 (${d.recent.from}~${d.recent.to})` : E(d.reason || "")}</small>${qSub(sub, sub ? signedPlain(sub.delta, "일") : "")}</div></div>
       <div class="sx-rec"><div><h3>보유 기간 최장 기록 10위<small>구간·연도 경계와 상관없이 셈</small></h3><ol>${top.map((t) => `<li><span class="r">${t.rank}위</span><span>${ymdDot(t.start)}~${ymdDot(t.end)}${t.endReason === "missing" ? " <small class=\"muted\">(다음 날 자료 없음)</small>" : t.endReason === "range" ? ' <small class="muted">(진행 중)</small>' : ""}</span><b>${t.len}일</b></li>`).join("")}</ol></div></div>
       ${incWarn(r.summary.incomplete)}${missWarn(r.summary.missing1, "일", "연속 일수는 빠진 날에서 끊어 셈")}
       <div class="sx-chart" id="lxChart"></div>${legendHtml([{ label: `해마다 가장 긴 ${r.kindLabel}(일) · ${r.period.label}`, color: wet ? COLORS[0] : "#ca8a04", cls: "bar" }, { label: "자료 부족·진행 중(값 없음)", cls: "box" }])}
@@ -1243,10 +1245,11 @@
   function lifeWeekendView(out, r, url) {
     const order = [1, 2, 3, 4, 5, 6, 0];
     const dow = order.map((i) => r.dow[i]);
-    out.innerHTML = `<h2 class="sx-q">${E(stName(state.station))}, 정말 주말마다 비가 올까?${window.InfoTip.sub(`${E(r.period.label)} · ${r.fromYear}~${r.toYear}년`, `${E(r.period.label)} · ${r.fromYear}~${r.toYear}년 · 유효 관측일 중 강수일(0.1mm 이상) 비율`, { label: "기준" })}</h2>
+    const s90 = r.since1990 && r.since1990.diff != null && r.since1990.fromYear !== r.fromYear ? r.since1990 : null;
+    out.innerHTML = `<h2 class="sx-q">${E(stName(state.station))}, 정말 주말마다 비가 올까?${window.InfoTip.sub(`${E(r.period.label)} · ${r.fromYear}~${r.toYear}년`, `${E(r.period.label)} · ${r.fromYear}~${r.toYear}년 · 유효 관측일 중 강수일(0.1mm 이상) 비율${s90 ? ` · 작은 회색 줄은 ${s90.fromYear}년 이후만 본 값` : ""}`, { label: "기준" })}</h2>
       <div class="sx-key"><div><span>주말(토·일)</span><b>${pct(r.weekend.share)}</b><small>${num(r.weekend.valid, 0)}일 중 ${num(r.weekend.hit, 0)}일</small></div>
         <div><span>평일(월~금)</span><b>${pct(r.weekday.share)}</b><small>${num(r.weekday.valid, 0)}일 중 ${num(r.weekday.hit, 0)}일</small></div>
-        <div><span>차이(주말 − 평일)</span><b>${r.diff == null ? "—" : signedPlain(r.diff, "%p")}</b><small>자료 없는 날 ${num(r.weekday.missing + r.weekend.missing, 0)}일은 분모에서 뺌</small></div></div>
+        <div><span>차이(주말 − 평일)</span><b>${r.diff == null ? "—" : signedPlain(r.diff, "%p")}</b><small>자료 없는 날 ${num(r.weekday.missing + r.weekend.missing, 0)}일은 분모에서 뺌</small>${s90 ? `<small class="q-sub">${s90.fromYear}년 이후만 보면 ${signedPlain(s90.diff, "%p")} (주말 ${s90.weekend.share}% · 평일 ${s90.weekday.share}%)</small>` : ""}</div></div>
       <ul class="sx-text">${txtLines(r.text)}</ul>
       <div class="sx-chart" id="lxChart"></div>${legendHtml([{ label: "요일별 강수일 비율(%) · 막대", color: COLORS[0], cls: "bar" }])}
       ${csvLink(url)}${tableHtml(r.table)}${rulesList(r.rules, DAILY_RULES())}`;

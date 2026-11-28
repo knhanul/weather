@@ -394,3 +394,61 @@ test("더위 첫날(API): firstDeltaLong 은 1970년대 기준, 기존 firstDelt
   const w0 = await getJ(cardsApi(store), "/api/stats/life/weekend?station=108");
   assert.deepEqual([w.fromYear, w0.fromYear], [1970, 1990]);
 });
+
+test("더위 첫날: text 는 1990년대 기준 그대로, textLong 은 가장 오랜 연대 기준", async () => {
+  const store = buildDailyStore("108", rowsFor("1970-01-01", "2026-10-09", (d) => {
+    const y = +d.slice(0, 4);
+    const start = y < 1990 ? "07-20" : y < 2000 ? "07-10" : "06-20";
+    return flat({ max_temperature: d.slice(5) >= start && d.slice(5) <= "08-20" ? 31 : 20 })(d);
+  }));
+  const j = await getJ(cardsApi(store), "/api/stats/life/heat?station=108");
+  assert.match(j.text.join(" "), /1990~1999년 평균 7\/10/);
+  assert.match(j.textLong.join(" "), /1970~1979년 평균 7\/20/);
+  // from 생략(API 기본 1990)이어도 Long 필드는 일자료 첫해부터 계산
+  assert.equal(j.fromYear, 1990);
+  assert.equal(j.firstDeltaLong.baseline.from, 1970);
+});
+
+test("연속 강수(API): delta 는 1990년대 기준, deltaLong 은 가장 오랜 연대 기준", async () => {
+  // 1970년대는 매년 3일, 1990년대는 6일, 최근(2016~)은 9일 연속 강수
+  const store = buildDailyStore("108", rowsFor("1970-01-01", "2026-10-09", (d) => {
+    const y = +d.slice(0, 4);
+    const len = y < 1980 ? 3 : y < 2000 ? 6 : 9;
+    const md = d.slice(5);
+    const wet = md >= "07-01" && md <= `07-${String(len).padStart(2, "0")}`;
+    return flat({ precipitation: wet ? 2 : null })(d);
+  }));
+  const j = await getJ(cardsApi(store), "/api/stats/life/streaks?station=108&kind=wet&from=1970");
+  assert.deepEqual([j.delta.baseline.from, j.delta.baseline.mean], [1990, 6]);
+  assert.deepEqual([j.deltaLong.baseline.from, j.deltaLong.baseline.mean], [1970, 3]);
+  assert.equal(j.deltaLong.available, true);
+  assert.deepEqual([j.delta.recent.from, j.deltaLong.recent.from], [2016, 2016]);
+  // 기본 from(1990)이어도 deltaLong 은 1970년대
+  const j0 = await getJ(cardsApi(store), "/api/stats/life/streaks?station=108&kind=wet");
+  assert.equal(j0.fromYear, 1990);
+  assert.deepEqual([j0.delta.baseline.from, j0.deltaLong.baseline.from], [1990, 1970]);
+  assert.equal(j0.delta.baseline.mean, 6);
+  assert.equal(j0.deltaLong.baseline.mean, 3);
+});
+
+test("주말 비(API): from=1970 이면 본값은 그 범위, since1990 은 1990년 이후만, 기본 from 에는 since1990 없음", async () => {
+  // 1970~1989: 주말만 비, 1990~: 평일만 비 → 전체 차이는 작고, 1990 이후는 주말이 더 낮음
+  const store = buildDailyStore("108", rowsFor("1970-01-01", "2026-10-09", (d) => {
+    const y = +d.slice(0, 4);
+    const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+    const weekend = wd === 0 || wd === 6;
+    const rain = y < 1990 ? weekend : !weekend;
+    return flat({ precipitation: rain ? 2 : null })(d);
+  }));
+  const w = await getJ(cardsApi(store), "/api/stats/life/weekend?station=108&from=1970");
+  const w0 = await getJ(cardsApi(store), "/api/stats/life/weekend?station=108");
+  assert.equal(w.fromYear, 1970);
+  assert.ok(w.since1990);
+  assert.deepEqual([w.since1990.fromYear, w0.fromYear], [1990, 1990]);
+  assert.equal(w0.since1990, null);
+  // 1990 이후만 본 값은 기본 호출과 같아야 함
+  assert.equal(w.since1990.diff, w0.diff);
+  assert.equal(w.since1990.weekend.share, w0.weekend.share);
+  assert.equal(w.since1990.weekday.share, w0.weekday.share);
+  assert.notEqual(w.diff, w0.diff);
+});

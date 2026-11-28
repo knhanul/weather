@@ -738,7 +738,7 @@ export const RULES = [
   "강수일수 = 일강수량 0.1mm 이상인 날(비·눈·진눈깨비 등 모든 강수 포함, 기상청 정의). 폭염일수 = 일최고기온 33℃ 이상인 날(기상청 정의).",
   "'최고기온 30℃ 이상인 날', '하루 50mm 이상 강수일'은 이 서비스의 기준이며 기상청 특보·계절 시작 기준이 아닙니다.",
   "'최고기온 평균'은 날마다의 최고기온을 평균한 값이고, '기간 중 가장 높은 기온'은 가장 더웠던 하루의 최고기온입니다.",
-  "연도별 비교의 기준 연대 변화 = 최근 완료된 10개 연도 평균 − 기준 연대 평균. 기준 연대는 고른 연도 범위 안에서 자료가 온전한 해가 8개 이상인 가장 이른 10년 구간(1970~2026이면 1970~1979, 1990~이면 1990~1999)이고, 그래프의 10년 평균은 연대별(1970~1979 … 2020~) 온전한 해 평균입니다(진행 중·자료 부족 연대는 점선). 지역별 비교의 '1990년대 대비'는 1990~1999년 평균 기준입니다. 질문 카드·생활 속 질문(일자료 기준 카드)은 지점 일자료 전체에서 자료가 온전한 해가 8개 이상인 가장 이른 10년(서울은 1970~1979)을 크게, 예전 기준인 1990년대 대비를 작은 회색 줄로 함께 보입니다(두 기준 연대가 같거나 가장 오랜 연대를 못 구하면 한 가지만). 시간자료로 세는 항목(열대야·출퇴근 등)은 시간자료가 1990년부터라 1990년대 기준을 씁니다. 두 구간 모두 자료가 온전한 해가 8개 이상일 때만 계산합니다. 기온 차이는 ℃, 강수량은 mm, 날 수는 일로 표시하고, 기준값이 0이면 증감률을 내지 않습니다.",
+  "연도별 비교의 기준 연대 변화 = 최근 완료된 10개 연도 평균 − 기준 연대 평균. 기준 연대는 고른 연도 범위 안에서 자료가 온전한 해가 8개 이상인 가장 이른 10년 구간(1970~2026이면 1970~1979, 1990~이면 1990~1999)이고, 그래프의 10년 평균은 연대별(1970~1979 … 2020~) 온전한 해 평균입니다(진행 중·자료 부족 연대는 점선). 지역별 비교의 '1990년대 대비'는 1990~1999년 평균 기준입니다. 질문 카드·생활 속 질문·그 카드가 연결하는 생활 속 날씨 상세(더위가 일찍 올까·연속 강수·주말 비, 모두 공식 일자료)는 지점 일자료 전체에서 자료가 온전한 해가 8개 이상인 가장 이른 10년(서울은 1970~1979)을 크게, 예전 기준인 1990년대 대비를 작은 회색 줄로 함께 보입니다(두 기준 연대가 같거나 가장 오랜 연대를 못 구하면 한 가지만). 주말 비는 연대 평균이 아니라 일자료 첫해부터의 주말·평일 강수일 비율을 크게, 1990년 이후만 본 값을 작게 보입니다. 시간자료로 세는 항목(열대야·출퇴근·산책)은 시간자료가 1990년부터라 1990년대 기준을 씁니다. 두 구간 모두 자료가 온전한 해가 8개 이상일 때만 계산합니다. 기온 차이는 ℃, 강수량은 mm, 날 수는 일로 표시하고, 기준값이 0이면 증감률을 내지 않습니다.",
   "순위는 같은 값이면 같은 순위입니다. 과거 관측 결과이며 앞으로의 예보·확률이 아닙니다.",
 ];
 
@@ -835,16 +835,22 @@ export function thresholdDates(store, metricId, p, { fromYear, toYear, asOf, dat
     missing1: missingYears(rows),
   };
   const ong = rows.find((r) => r.status === "ongoing") || null;
-  const text = [];
   const dayWord = (d, early, late) => (d < 0 ? `${Math.abs(d)}일 ${early}` : d > 0 ? `${d}일 ${late}` : "같은 날");
-  if (firstDelta.available) text.push(`첫 ${m.label.replace("인 날", "")} 날은 ${firstDelta.baseline.from}~${firstDelta.baseline.to}년 평균 ${posToMd(firstDelta.baseline.mean)} → ${firstDelta.recent.from}~${firstDelta.recent.to}년 평균 ${posToMd(firstDelta.recent.mean)}로 ${dayWord(firstDelta.delta, "빨라졌습니다", "늦어졌습니다")}.`);
-  else text.push(`첫날 비교: ${firstDelta.reason}`);
-  if (lastDelta.available) text.push(`마지막 날은 ${posToMd(lastDelta.baseline.mean)} → ${posToMd(lastDelta.recent.mean)}로 ${dayWord(lastDelta.delta, "빨라졌습니다", "늦어졌습니다")}.`);
-  if (countDelta.available) text.push(`그런 날 수는 ${countDelta.baseline.mean}일 → ${countDelta.recent.mean}일(${countDelta.delta > 0 ? "+" : countDelta.delta < 0 ? "−" : "±"}${Math.abs(countDelta.delta)}일)입니다.`);
-  if (ong && ong.first) text.push(`진행 중인 ${ong.year}년은 ${mdOf(ong.first)}에 처음 기록했습니다(${mdOf(ong.until)}까지 ${ong.countSoFar}일).`);
+  const heatText = (first, last, count) => {
+    const out = [];
+    if (first.available) out.push(`첫 ${m.label.replace("인 날", "")} 날은 ${first.baseline.from}~${first.baseline.to}년 평균 ${posToMd(first.baseline.mean)} → ${first.recent.from}~${first.recent.to}년 평균 ${posToMd(first.recent.mean)}로 ${dayWord(first.delta, "빨라졌습니다", "늦어졌습니다")}.`);
+    else out.push(`첫날 비교: ${first.reason}`);
+    if (last.available) out.push(`마지막 날은 ${posToMd(last.baseline.mean)} → ${posToMd(last.recent.mean)}로 ${dayWord(last.delta, "빨라졌습니다", "늦어졌습니다")}.`);
+    if (count.available) out.push(`그런 날 수는 ${count.baseline.mean}일 → ${count.recent.mean}일(${count.delta > 0 ? "+" : count.delta < 0 ? "−" : "±"}${Math.abs(count.delta)}일)입니다.`);
+    return out;
+  };
+  const textTail = [];
+  if (ong && ong.first) textTail.push(`진행 중인 ${ong.year}년은 ${mdOf(ong.first)}에 처음 기록했습니다(${mdOf(ong.until)}까지 ${ong.countSoFar}일).`);
   const mt = missingText(summary.missing1);
-  if (mt) text.push(`${mt} 빠진 날이 그런 날이었는지는 알 수 없어 일수·첫날·마지막 날은 유효일 기준입니다.`);
-  return { metric: metricInfo(metricId), period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, rows, summary, firstDelta, lastDelta, countDelta, firstDeltaLong, lastDeltaLong, countDeltaLong, ongoing: ong, text };
+  if (mt) textTail.push(`${mt} 빠진 날이 그런 날이었는지는 알 수 없어 일수·첫날·마지막 날은 유효일 기준입니다.`);
+  const text = [...heatText(firstDelta, lastDelta, countDelta), ...textTail];
+  const textLong = [...heatText(firstDeltaLong, lastDeltaLong, countDeltaLong), ...textTail];
+  return { metric: metricInfo(metricId), period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, rows, summary, firstDelta, lastDelta, countDelta, firstDeltaLong, lastDeltaLong, countDeltaLong, ongoing: ong, text, textLong };
 }
 
 // ---------------------------------------------------------------- 연속 강수·무강수(결측일을 건너뛰어 잇지 않음)
@@ -899,15 +905,18 @@ export function streaks(store, kind, p, { fromYear, toYear, asOf, top = 10 }) {
     topList.push({ ...x, rank: 1 + all.filter((y) => y.len > x.len).length });
   }
   const ok = rows.filter((r) => r.status === "complete");
+  const dataFirst = store.firstDate && /^\d{4}/.test(store.firstDate) ? +store.firstDate.slice(0, 4) : BASELINE.from;
   const allRows = [];
-  for (let y = Math.min(BASELINE.from, fromYear); y <= Math.max(toYear, +asOf.slice(0, 4)); y++) {
+  for (let y = Math.min(BASELINE.from, fromYear, dataFirst); y <= Math.max(toYear, +asOf.slice(0, 4)); y++) {
     const r = longestRunYear(store, kind, p, y, asOf);
     allRows.push({ year: y, status: r.status, raw: r.len });
   }
-  const delta = decadeDelta({ digits: 1, agg: "mean", group: "days", unit: "일" }, allRows);
+  const STREAK_METRIC = { digits: 1, agg: "mean", group: "days", unit: "일" };
+  const delta = decadeDelta(STREAK_METRIC, allRows);
+  const deltaLong = decadeDeltaLong(STREAK_METRIC, allRows);
   const summary = { completeYears: ok.length, longest: ok.length ? ok.reduce((a, b) => (b.len > a.len ? b : a)) : null, incomplete: rows.filter((r) => r.status === "partial" || r.status === "none").map((r) => ({ year: r.year, obs: r.obs, days: r.days })), missing1: missingYears(rows) };
   const mt = missingText(summary.missing1);
-  return { kind, text: mt ? [`${mt} 연속 일수는 빠진 날에서 끊어 셉니다.`] : [], kindLabel: RUN_KINDS[kind].label, period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, rows, top: topList.slice(0, Math.max(top, topList.length)), summary, delta, record: { from: store.firstDate, to: asOf } };
+  return { kind, text: mt ? [`${mt} 연속 일수는 빠진 날에서 끊어 셉니다.`] : [], kindLabel: RUN_KINDS[kind].label, period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, rows, top: topList.slice(0, Math.max(top, topList.length)), summary, delta, deltaLong, record: { from: store.firstDate, to: asOf } };
 }
 
 // ---------------------------------------------------------------- 주말·평일 강수 비율(분모 = 유효 관측일)
@@ -957,7 +966,25 @@ export function weekdayShare(store, p, { fromYear, toYear, asOf }) {
   const text = [];
   if (diff != null) text.push(`${fromYear}~${toYear}년 ${periodLabel(p)}: 주말(토·일) ${weekend.share}% (${weekend.valid.toLocaleString("ko-KR")}일 중 ${weekend.hit.toLocaleString("ko-KR")}일), 평일(월~금) ${weekday.share}% (${weekday.valid.toLocaleString("ko-KR")}일 중 ${weekday.hit.toLocaleString("ko-KR")}일) — 차이 ${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${Math.abs(diff)}%p.`);
   else text.push("비교할 유효 관측일이 없습니다.");
-  return { period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, dow, weekday, weekend, diff, perYear, text };
+  // 요청 범위가 1990년 앞을 포함하면, 예전 기본(1990~)만 본 값을 보조로 붙인다(질문 카드의 회색 줄과 같음). 기본 호출(from 생략=1990)의 weekday·weekend·diff 는 그대로.
+  let since1990 = null;
+  if (fromYear < BASELINE.from && toYear >= BASELINE.from) {
+    const part = perYear.filter((g) => g.year >= BASELINE.from);
+    const wdValid = sum(part, "wdValid");
+    const wdHit = sum(part, "wdHit");
+    const weValid = sum(part, "weValid");
+    const weHit = sum(part, "weHit");
+    const wdRaw = wdValid ? (wdHit / wdValid) * 100 : NaN;
+    const weRaw = weValid ? (weHit / weValid) * 100 : NaN;
+    since1990 = {
+      fromYear: BASELINE.from,
+      toYear,
+      weekday: { valid: wdValid, hit: wdHit, share: wdValid ? round((wdHit / wdValid) * 100, 1) : null },
+      weekend: { valid: weValid, hit: weHit, share: weValid ? round((weHit / weValid) * 100, 1) : null },
+      diff: Number.isFinite(wdRaw) && Number.isFinite(weRaw) ? round(weRaw - wdRaw, 1) : null,
+    };
+  }
+  return { period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, dow, weekday, weekend, diff, perYear, text, since1990 };
 }
 
 // ---------------------------------------------------------------- 기념일·생일: 매년 같은 월·일의 날씨(과거 관측, 확률·예보 아님)
@@ -1362,9 +1389,9 @@ export function tropicalNights(hs, p, { fromYear, toYear, asOf }) {
 
 // ---------------------------------------------------------------- 생활 속 날씨 계산 기준(화면 '계산 기준'에 그대로)
 export const LIFE_RULES = {
-  heat: ["'최고기온 30℃ 이상'은 이 서비스의 기준이며 여름 시작·폭염특보 기준이 아닙니다.", "첫날·마지막 날·일수는 그해 구간에 빠진 날이 1일 이하일 때만 냅니다. 1일 결측인 해는 그날을 뺀 유효일 기준이며 '1일 결측'으로 표시합니다. 그런 날이 없었던 해는 날짜 평균에서 뺍니다.", "날짜 평균은 평년 달력 위치(1/1=1일)로 계산하고 월/일로 바꿔 보여 줍니다."],
-  streaks: ["연속 강수일 = 일강수량 0.1mm 이상인 날이 이어진 날 수, 연속 무강수일 = 자료가 있고 0.1mm 미만인 날이 이어진 날 수.", "자료 없는 날이 끼면 그 앞뒤를 잇지 않습니다(결측일을 건너뛰지 않음). 결측 1일인 해도 연도 비교에 넣지만 연속은 그날에서 끊습니다.", "연도별 값은 그 해 구간 안에서만 셉니다(구간 밖으로 이어진 날은 자름). '보유 기간 최장 기록'은 구간과 상관없이 셉니다."],
-  weekend: ["주말 = 토·일, 평일 = 월~금(공휴일은 따로 구분하지 않음).", "비율 = 강수일(0.1mm 이상) ÷ 공식 일자료가 있는 날(유효 관측일). 주말과 평일의 일수가 달라 단순 일수가 아닌 비율로 비교합니다.", "비율 차이는 %p 로 표시합니다."],
+  heat: ["'최고기온 30℃ 이상'은 이 서비스의 기준이며 여름 시작·폭염특보 기준이 아닙니다.", "첫날·마지막 날·일수는 그해 구간에 빠진 날이 1일 이하일 때만 냅니다. 1일 결측인 해는 그날을 뺀 유효일 기준이며 '1일 결측'으로 표시합니다. 그런 날이 없었던 해는 날짜 평균에서 뺍니다.", "날짜 평균은 평년 달력 위치(1/1=1일)로 계산하고 월/일로 바꿔 보여 줍니다.", "화면의 큰 숫자는 지점 일자료에서 온전한 해가 8개 이상인 가장 이른 10년(서울은 1970년대) 평균 대비이고, 작은 회색 줄은 예전 기준인 1990년대 대비입니다."],
+  streaks: ["연속 강수일 = 일강수량 0.1mm 이상인 날이 이어진 날 수, 연속 무강수일 = 자료가 있고 0.1mm 미만인 날이 이어진 날 수.", "자료 없는 날이 끼면 그 앞뒤를 잇지 않습니다(결측일을 건너뛰지 않음). 결측 1일인 해도 연도 비교에 넣지만 연속은 그날에서 끊습니다.", "연도별 값은 그 해 구간 안에서만 셉니다(구간 밖으로 이어진 날은 자름). '보유 기간 최장 기록'은 구간과 상관없이 셉니다.", "해마다 가장 긴 기간의 평균 비교는 온전한 해가 8개 이상인 가장 이른 10년 기준이고, 작은 회색 줄은 1990년대 대비입니다."],
+  weekend: ["주말 = 토·일, 평일 = 월~금(공휴일은 따로 구분하지 않음).", "비율 = 강수일(0.1mm 이상) ÷ 공식 일자료가 있는 날(유효 관측일). 주말과 평일의 일수가 달라 단순 일수가 아닌 비율로 비교합니다.", "비율 차이는 %p 로 표시합니다.", "화면의 큰 숫자는 지점 일자료 첫해부터의 비율이고, 작은 회색 줄은 1990년 이후만 본 값입니다(API 기본 from 은 예전처럼 1990)."],
   day: ["매년 같은 월·일의 공식 일자료입니다. 2월 29일은 윤년에만 있습니다.", "'강수가 있었던 해의 비율' = 그날 0.1mm 이상 강수가 있었던 해 ÷ 자료가 있는 해. 과거 관측이며 앞으로의 강수확률·예보가 아닙니다."],
   outdoor: ["조건은 사용자가 정한 값이며 공식 건강·안전 기준이 아닙니다.", "시간자료(정시 관측) 집계: 고른 시간대의 정시 관측 중 조건을 모두 만족한 시각의 비율. 필요한 항목이 없는 시각은 분모에서 뺍니다.", "강수 없음 = 1시간 강수량 0.1mm 미만(공란은 무강수, 품질 플래그 9 는 자료 없음)."],
   commute: ["시간자료(정시 관측) 집계: 고른 시간대 정시 관측 중 1시간 강수량 0.1mm 이상인 시각의 비율.", "'강수가 관측된 날'은 그 시간대 정시 관측이 모두 있는 날만 분모로 셉니다.", "평일 = 월~금(공휴일 미반영). 정시 관측만 쓰므로 시각 사이의 짧은 비는 빠질 수 있습니다."],
