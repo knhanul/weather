@@ -491,7 +491,7 @@
       <p class="ds-vstory">자료가 있는 <b>${V.n}해</b> 가운데 직전 7일보다 기온이 떨어진 해는 <b>${V.colder.k}해(${pct(V.colder.share)})</b>, 그중 3℃ 이상 뚝 떨어진 ‘갑작스런 추위’는 <b>${V.suddenCold.k}번</b>입니다. 가장 뚝 떨어진 해는 ${dropBit}이고, 오히려 포근했던 해는 ${riseBit}입니다.</p>
     </section>`;
   }
-  const vsLegend = () => `<p class="ds-evlegend"><span><i style="background:#1d4ed8"></i>그 즈음보다 추움</span><span><i style="background:#c2410c"></i>그 즈음보다 따뜻함</span><span><i class="hatch"></i>자료 없음</span><span class="muted">0℃ 선 = 직전 7일 평균과 같음</span></p>`;
+  const vsLegend = () => `<p class="ds-evlegend"><span><i style="background:#1d4ed8"></i>그 즈음보다 추움</span><span><i style="background:#c2410c"></i>그 즈음보다 따뜻함</span><span><i class="hatch"></i>자료 없음</span><span class="muted">0℃ 선 = 직전 7일 평균과 같음</span>${isSun() ? `<span><i style="background:#cbd5e1;height:10px;width:12px"></i>회색 배경 = 학력고사 시기(x축 '학')</span>` : ""}</p>`;
   const vsMiss = (p) => {
     if (p.dateStatus && p.dateStatus !== "ok") return STATUS(p.dateStatus);
     if (p.dateStatus === "ok" && p.rowPresent === false) return "자료 없음";
@@ -609,7 +609,7 @@
     const tr = t.recent && t.recent.n && t.before && t.before.n ? `최근 10년 ${t.recent.k}/${t.recent.n} · 그 이전 ${t.before.k}/${t.before.n}` : "";
     const ex = q.extra || {};
     const parts = [];
-    if (ex.snowYears || ex.rainYears) parts.push(`눈 ${ex.snowYears?.length ?? 0}번 · 비 ${ex.rainYears?.length ?? 0}번`);
+    if (ex.snowYears) parts.push(`눈 ${ex.snowYears?.length ?? 0}번 · 비 ${ex.rainYears?.length ?? 0}번`);
     if (ex.clearYears) parts.push(`맑음 ${ex.clearYears.length} · 구름 많음 ${ex.cloudyYears.length} · 비 ${ex.rainYears.length}${ex.dryYears.length ? ` · 일조 자료 없음 ${ex.dryYears.length}` : ""}`);
     return `<div class="ds-vsstat hol"><p class="k">${E(q.question)}</p><p class="v">${q.n ? q.k : "–"}<small>${q.n ? `/${q.n}해` : "자료 부족"}</small></p><p class="s">${q.n ? `${E(q.yes || "해당")} ${pctTxt(q.share)}` : "표본 없음"}${parts.length ? ` · ${E(parts.join(" · "))}` : ""}${tr ? `<br>${E(tr)}` : ""}${q.unknownYears?.length ? `<br><span class="muted">관측이 없어 센 수에서 뺀 해 ${q.unknownYears.length}개</span>` : ""}</p></div>`;
   }
@@ -726,7 +726,7 @@
           <p class="ds-note">막대 하나 = 그해 그 특정일 평균기온 − 직전 7일 평균. 0℃ 선보다 아래(파랑)면 그 즈음보다 추웠고, 위(주황)면 더 포근했습니다. 직전 7일 중 관측이 4일 미만인 해는 비웁니다.</p>
         </div>
         <div class="ds-evpane" id="dsEvMmPane" ${evChartTab !== "minmax" ? "hidden" : ""}>
-          <p class="ds-evlegend"><span><i style="background:#dc2626"></i>최고기온</span><span><i style="background:#2563eb"></i>최저기온</span><span><i class="hatch"></i>자료 없음</span><span class="muted">x축 위 = ${pts.some((p) => p.yearLabel) ? "학년도" : "연도"}, 아래 = 실제 양력 월·일 — 날짜가 해마다 밀린 것이 보입니다</span></p>
+          <p class="ds-evlegend"><span><i style="background:#dc2626"></i>최고기온</span><span><i style="background:#2563eb"></i>최저기온</span><span><i class="hatch"></i>자료 없음</span>${isSun() ? `<span><i style="background:#cbd5e1;height:10px;width:12px"></i>회색 배경 = 학력고사 시기</span>` : ""}<span class="muted">x축 위 = ${pts.some((p) => p.yearLabel) ? "학년도" : "연도"}, 아래 = 실제 양력 월·일 — 날짜가 해마다 밀린 것이 보입니다</span></p>
           <div class="sx-chart" id="dsEvChart"></div>
           <p class="ds-note">점 하나 = 그해 그 특정일 하루. 날짜가 해마다 달라(수능일·설날 등) 점 사이 간격은 '해'가 아니라 '그날'입니다. 값이 없는 해는 다른 날로 채우지 않습니다.</p>
         </div>

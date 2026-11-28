@@ -160,6 +160,8 @@ const PROFILES = {
 
 const tipYear = (f) => `${f.year}년(${ymdMD(f.solarDate)})`;
 const top = (arr, n = 4) => arr.slice(-n);
+// 연도 목록 문구: 많으면 최근 n개만 '최근 …년 등' 으로
+const yearsText = (arr, n = 6) => (arr.length > n ? `최근 ${top(arr, n).join("·")}년 등` : `${arr.join("·")}년`);
 
 // points: seriesOf 의 점(한 이름만) → 전용 패널 자료
 export function holidayAnalysis({ label, points, store, ctx, fromYear, toYear }) {
@@ -176,7 +178,7 @@ export function holidayAnalysis({ label, points, store, ctx, fromYear, toYear })
     const snowYears = all.filter((f) => f.travelSnow === true).map((f) => f.year);
     const rainYears = all.filter((f) => f.travelWet === true && f.travelSnow !== true).map((f) => f.year);
     q.extra = { snowYears, rainYears };
-    q.notable = [snowYears.length ? { text: `눈이 온 해 ${snowYears.length}번 — ${top(snowYears, 6).join("·")}${snowYears.length > 6 ? " 등" : ""}년` } : { text: "연휴에 눈이 온 해는 없습니다" }];
+    q.notable = [snowYears.length ? { text: `눈이 온 해 ${snowYears.length}번 — ${yearsText(snowYears)}` } : { text: "연휴에 눈이 온 해는 없습니다" }];
     Q("cold", "설 한파(연휴 최저 −10℃ 이하)가 있었을까?", (f) => f.coldWave, { yes: "한파가 있던 해" });
     const c = questions[questions.length - 1];
     const coldest = all.filter((f) => f.minMin != null).sort((a, b) => a.minMin - b.minMin)[0];
@@ -187,7 +189,7 @@ export function holidayAnalysis({ label, points, store, ctx, fromYear, toYear })
     const m = questions[questions.length - 1];
     const cnt = (id) => all.filter((f) => f.moon === id).map((f) => f.year);
     m.extra = { clearYears: cnt("clear"), cloudyYears: cnt("cloudy"), rainYears: cnt("rain"), dryYears: cnt("dry") };
-    m.notable = [{ text: `비가 와서 보기 어려웠던 해 ${m.extra.rainYears.length}번${m.extra.rainYears.length ? ` — ${top(m.extra.rainYears, 6).join("·")}${m.extra.rainYears.length > 6 ? " 등" : ""}년` : ""}` }];
+    m.notable = [{ text: `비가 와서 보기 어려웠던 해 ${m.extra.rainYears.length}번${m.extra.rainYears.length ? ` — ${yearsText(m.extra.rainYears)}` : ""}` }];
     Q("rain", "추석 연휴(전날~다음날)에 비가 왔을까?", (f) => f.travelWet, { yes: "비 온 해" });
     Q("heat", "추석 늦더위(연휴 최고 30℃ 이상)가 있었을까?", (f) => f.lateHeat, { yes: "늦더위가 있던 해" });
     const h = questions[questions.length - 1];
@@ -196,7 +198,7 @@ export function holidayAnalysis({ label, points, store, ctx, fromYear, toYear })
   } else if (profile === "christmas") {
     Q("white", "화이트 크리스마스였을까?(당일 신적설)", (f) => f.whiteDay, { yes: "눈이 온 해" });
     const w = questions[questions.length - 1];
-    w.notable = [{ text: w.years.length ? `눈이 온 해 — ${top(w.years, 8).join("·")}${w.years.length > 8 ? " 등" : ""}년` : "눈이 온 해는 없습니다" }];
+    w.notable = [{ text: w.years.length ? `눈이 온 해 — ${yearsText(w.years, 8)}` : "눈이 온 해는 없습니다" }];
     Q("precip", "비나 눈이 왔을까?", (f) => f.precipDay, { yes: "비·눈 온 해" });
     Q("cold", "한파(최저 −10℃ 이하)였을까?", (f) => f.coldDay, { yes: "한파였던 해" });
   } else {

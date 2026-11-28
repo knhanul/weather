@@ -409,7 +409,8 @@ button.ds-mini b { font-size:14px; line-height:1; }
 .ds-hollimits { font-size:12.5px; color:var(--muted); }
 .ds-hollimits summary { cursor:pointer; }
 .ds-hollimits ul { margin:6px 0 0; padding-left:18px; line-height:1.55; }
-.ds-evlegend svg { flex:none; }
+.ds-evlegend svg { flex:none; width:12px; height:12px; }
+.ds-evpane[hidden], .ds-f-evname[hidden] { display:none; }
 .ds-examtag { display:inline-block; padding:0 6px; border-radius:999px; font-size:11px; font-weight:700; line-height:18px; vertical-align:1px; }
 .ds-examtag.hak { background:#e2e8f0; color:#334155; }
 .ds-examtag.csat { background:#dbeafe; color:#1e40af; }
