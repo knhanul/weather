@@ -392,18 +392,44 @@ const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
 export const BASELINE = { from: 1990, to: 1999, minYears: 8 };
 export const RECENT = { years: 10, minYears: 8 };
 
-// 1990~1999년 평균 vs 최근 완료된 10개 연도 평균. rows = 1990 이후 전 연도(조회 범위와 무관하게 보유 자료 전체).
+// 기준 연대 평균 vs 최근 완료된 10개 연도 평균. rows = 보유 자료 전 연도(조회 범위와 무관하게 최근 구간을 구하려고 넓게 받는다).
+// 기준 연대: range 가 없으면 예전처럼 1990~1999 고정(지역별·질문 카드·생활 속 날씨가 쓰는 기존 동작 그대로).
+// range = { from, to }(연도별 비교에서 고른 비교 연도) 이면 그 범위 안에서 자료가 온전한 해가 minYears(8)개 이상인 가장 이른 10년 연대(1970~1979, 1980~1989 …)를 기준으로 쓴다.
 // 최근 10개 연도 = 구간이 asOf 까지 끝난 마지막 해부터 거꾸로 10개 해. 두 구간 모두 완전한 연도가 8개 이상일 때만 비교.
 // 여러 지점 비교에서는 okYear(year) 로 '모든 지점이 완전한 해'만 쓰게 한다.
-export function decadeDelta(metric, rowsByYear, { okYear = null } = {}) {
+export const decadeLabel = (from) => `${from}년대`;
+export function decadeDelta(metric, rowsByYear, { okYear = null, range = null } = {}) {
   const m = typeof metric === "string" ? getMetric(metric) : metric;
   const ended = rowsByYear.filter((r) => r.status !== "ongoing" && r.status !== "future" && r.status !== "nodate");
   const lastEnded = ended.length ? Math.max(...ended.map((r) => r.year)) : null;
   const good = (r) => r.status === "complete" && (!okYear || okYear(r.year));
-  const baseRows = rowsByYear.filter((r) => r.year >= BASELINE.from && r.year <= BASELINE.to);
-  const baseGood = baseRows.filter(good);
+  // 기준 연대 고르기
+  let bFrom = BASELINE.from;
+  let bTo = BASELINE.to;
+  let baseGood = null;
+  if (range) {
+    const inRange = rowsByYear.filter((r) => r.year >= range.from && r.year <= range.to);
+    const first = Math.floor(range.from / 10) * 10;
+    const last = Math.floor(range.to / 10) * 10;
+    let fallback = null;
+    for (let d = first; d <= last; d += 10) {
+      const g = inRange.filter((r) => r.year >= d && r.year <= d + 9).filter(good);
+      if (!fallback) fallback = { d, g };
+      if (g.length >= BASELINE.minYears) {
+        fallback = { d, g };
+        break;
+      }
+    }
+    if (fallback) {
+      bFrom = fallback.d;
+      bTo = fallback.d + 9;
+      baseGood = fallback.g;
+    }
+  }
+  if (!baseGood) baseGood = rowsByYear.filter((r) => r.year >= bFrom && r.year <= bTo).filter(good);
+  const bLabel = decadeLabel(bFrom);
   const res = {
-    baseline: { from: BASELINE.from, to: BASELINE.to, years: baseGood.map((r) => r.year), n: baseGood.length, need: BASELINE.minYears },
+    baseline: { from: bFrom, to: bTo, label: bLabel, years: baseGood.map((r) => r.year), n: baseGood.length, need: BASELINE.minYears },
     recent: null,
     available: false,
     reason: null,
@@ -415,8 +441,10 @@ export function decadeDelta(metric, rowsByYear, { okYear = null } = {}) {
   const rFrom = lastEnded - RECENT.years + 1;
   const recentGood = rowsByYear.filter((r) => r.year >= rFrom && r.year <= lastEnded).filter(good);
   res.recent = { from: rFrom, to: lastEnded, years: recentGood.map((r) => r.year), n: recentGood.length, need: RECENT.minYears };
-  if (rFrom <= BASELINE.to) res.reason = `최근 10개 연도(${rFrom}~${lastEnded})가 1990년대와 겹쳐 비교하지 않습니다`;
-  else if (baseGood.length < BASELINE.minYears) res.reason = `1990~1999년 중 자료가 온전한 해가 ${baseGood.length}개뿐이라(필요 ${BASELINE.minYears}개) 비교하지 않습니다`;
+  if (rFrom <= bTo) res.reason = `최근 10개 연도(${rFrom}~${lastEnded})가 ${bLabel}와 겹쳐 비교하지 않습니다`;
+  else if (baseGood.length < BASELINE.minYears) res.reason = range
+    ? `선택한 ${range.from}~${range.to}년 안에 자료가 온전한 해가 ${BASELINE.minYears}개 이상인 연대가 없어(가장 이른 ${bFrom}~${bTo}년은 ${baseGood.length}개) 비교하지 않습니다`
+    : `${bFrom}~${bTo}년 중 자료가 온전한 해가 ${baseGood.length}개뿐이라(필요 ${BASELINE.minYears}개) 비교하지 않습니다`;
   else if (recentGood.length < RECENT.minYears) res.reason = `${rFrom}~${lastEnded}년 중 자료가 온전한 해가 ${recentGood.length}개뿐이라(필요 ${RECENT.minYears}개) 비교하지 않습니다`;
   if (res.reason) return res;
   const bm = mean(baseGood.map((r) => r.raw));
@@ -428,8 +456,39 @@ export function decadeDelta(metric, rowsByYear, { okYear = null } = {}) {
   res.unit = m.unit;
   // 증감률: 기온 지표는 내지 않고, 기준값이 0이면 계산하지 않는다
   res.pct = m.group !== "temp" && bm !== 0 ? round(((rm - bm) / bm) * 100, 0) : null;
-  if (m.group !== "temp" && bm === 0) res.pctNote = "1990년대 평균이 0이라 증감률을 계산하지 않습니다";
+  if (m.group !== "temp" && bm === 0) res.pctNote = `${bLabel} 평균이 0이라 증감률을 계산하지 않습니다`;
   return res;
+}
+
+// 연대별(10년) 평균 — 연도별 그래프 위에 겹쳐 그리는 값. rows = 조회 범위의 연도 행(yearRows), lastEnded = 끝난 마지막 해.
+// status: complete(연대가 끝났고 조회 범위 안에 10개 해가 모두 있고 온전한 해 ≥ 8) | partial(자료 부족: 온전한 해 < 8 또는 조회 범위가 연대 일부만 덮음) | ongoing(진행 중 연대)
+// mean 은 조회 범위 안의 '온전한 해'만으로 낸다(채우거나 추정하지 않음). 온전한 해가 없으면 mean = null.
+export function decadeMeans(metric, rows, { lastEnded = null } = {}) {
+  const m = typeof metric === "string" ? getMetric(metric) : metric;
+  if (!rows.length) return [];
+  const y0 = rows[0].year;
+  const y1 = rows[rows.length - 1].year;
+  const out = [];
+  for (let d = Math.floor(y0 / 10) * 10; d <= y1; d += 10) {
+    const inD = rows.filter((r) => r.year >= d && r.year <= d + 9);
+    if (!inD.length) continue;
+    const ok = inD.filter((r) => r.status === "complete");
+    const ongoing = lastEnded != null ? d + 9 > lastEnded && inD[inD.length - 1].year >= lastEnded : inD.some((r) => r.status === "ongoing");
+    const truncated = inD.length < 10;
+    const status = ongoing ? "ongoing" : !truncated && ok.length >= BASELINE.minYears ? "complete" : "partial";
+    out.push({
+      decade: d,
+      label: decadeLabel(d),
+      from: d,
+      to: d + 9,
+      rangeFrom: inD[0].year,
+      rangeTo: inD[inD.length - 1].year,
+      mean: ok.length ? round(mean(ok.map((r) => r.raw)), m.digits + (m.agg === "count" ? 1 : 0)) : null,
+      n: ok.length,
+      status,
+    });
+  }
+  return out;
 }
 
 // 진행 중인 해: asOf 까지의 값과, 다른 해의 '같은 월·일까지' 값을 비교
@@ -483,7 +542,9 @@ export function yearlyCompare(store, metricId, p, { fromYear, toYear, asOf, data
   summary.missing1 = missingYears(rows);
   summary.incomplete = rows.filter((r) => r.status === "partial" || r.status === "none").map((r) => ({ year: r.year, status: r.status, obs: r.obs, days: r.days }));
   const allRows = yearRows(store, m, p, Math.min(dataFrom, fromYear), Math.max(toYear, +asOf.slice(0, 4)), asOf);
-  const delta = decadeDelta(m, allRows);
+  const delta = decadeDelta(m, allRows, { range: { from: fromYear, to: toYear } });
+  const endedRows = allRows.filter((r) => r.status !== "ongoing" && r.status !== "future" && r.status !== "nodate");
+  const decades = decadeMeans(m, rows, { lastEnded: endedRows.length ? Math.max(...endedRows.map((r) => r.year)) : null });
   const ong = rows.find((r) => r.status === "ongoing");
   const ongoing = ong ? ongoingCompare(store, m, p, ong.year, asOf, fromYear) : null;
   return {
@@ -495,6 +556,7 @@ export function yearlyCompare(store, metricId, p, { fromYear, toYear, asOf, data
     rows: rows.map(({ raw, ...r }) => r),
     summary,
     delta,
+    decadeMeans: decades,
     ongoing,
     text: yearlyText(m, p, summary, delta, ongoing),
   };
@@ -667,7 +729,7 @@ export const RULES = [
   "강수일수 = 일강수량 0.1mm 이상인 날(비·눈·진눈깨비 등 모든 강수 포함, 기상청 정의). 폭염일수 = 일최고기온 33℃ 이상인 날(기상청 정의).",
   "'최고기온 30℃ 이상인 날', '하루 50mm 이상 강수일'은 이 서비스의 기준이며 기상청 특보·계절 시작 기준이 아닙니다.",
   "'최고기온 평균'은 날마다의 최고기온을 평균한 값이고, '기간 중 가장 높은 기온'은 가장 더웠던 하루의 최고기온입니다.",
-  "1990년대 대비 변화 = 최근 완료된 10개 연도 평균 − 1990~1999년 평균. 두 구간 모두 자료가 온전한 해가 8개 이상일 때만 계산합니다. 기온 차이는 ℃, 강수량은 mm, 날 수는 일로 표시하고, 기준값이 0이면 증감률을 내지 않습니다.",
+  "연도별 비교의 기준 연대 변화 = 최근 완료된 10개 연도 평균 − 기준 연대 평균. 기준 연대는 고른 연도 범위 안에서 자료가 온전한 해가 8개 이상인 가장 이른 10년 구간(1970~2026이면 1970~1979, 1990~이면 1990~1999)이고, 그래프의 10년 평균은 연대별(1970~1979 … 2020~) 온전한 해 평균입니다(진행 중·자료 부족 연대는 점선). 지역별 비교·질문 카드·생활 속 날씨의 '1990년대 대비'는 1990~1999년 평균 기준입니다. 두 구간 모두 자료가 온전한 해가 8개 이상일 때만 계산합니다. 기온 차이는 ℃, 강수량은 mm, 날 수는 일로 표시하고, 기준값이 0이면 증감률을 내지 않습니다.",
   "순위는 같은 값이면 같은 순위입니다. 과거 관측 결과이며 앞으로의 예보·확률이 아닙니다.",
 ];
 

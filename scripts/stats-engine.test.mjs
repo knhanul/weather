@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   parsePeriod, resolvePeriod, truncatedPeriod, periodLabel, buildDailyStore, aggregate, yearRow, yearRows, yearlyCompare,
   decadeDelta, rankOf, ongoingCompare, overlay, regionYearly, regionMonthly, regionPeriod, commonYears, toCsv, getMetric,
-  ymdToDn, dnToYmd, StatsError, weekdayOf, missingLabel, missingOk,
+  ymdToDn, dnToYmd, StatsError, weekdayOf, missingLabel, missingOk, decadeMeans,
 } from "../stats-engine.mjs";
 import { createStatsApi } from "../stats-api.mjs";
 import { createStatsData } from "../stats-data.mjs";
@@ -400,4 +400,87 @@ test("캐시: 저장(invalidate)하면 그 지점을 다시 읽고 version 이 �
   data.invalidate();
   await Promise.all([data.get("108"), data.get("108"), data.get("108")]);
   assert.equal(calls, 3);
+});
+
+// ---------------------------------------------------------------- 연도별 비교: 기준 연대·연대별 평균(1970~ 자료 확대 반영)
+// 합성 자료: 연대마다 5월 평균기온이 다르다(1970s 8℃, 1980s 9℃, 1990s 10℃, 2000s 11℃, 2010s 12℃, 2020s 13℃)
+const decadeTemp = (y) => 8 + Math.floor((y - 1970) / 10);
+const store70 = (gapYears = []) => buildDailyStore("1", rowsFor("1970-01-01", "2026-10-09", (d) => (gapYears.includes(+d.slice(0, 4)) && d.slice(5, 7) === "05" && (d.slice(8) === "10" || d.slice(8) === "11") ? null : flat({ avg_temperature: decadeTemp(+d.slice(0, 4)) })(d))));
+const AS_OF = "2026-10-09";
+const MAY = parsePeriod("month:5");
+
+test("연도별 비교: 1970~2026 이면 기준은 1970년대, 연대별 평균은 1970s~2020s(2020s 진행 중)", () => {
+  const y = yearlyCompare(store70(), "avg_temp", MAY, { fromYear: 1970, toYear: 2026, asOf: AS_OF });
+  assert.equal(y.delta.available, true);
+  assert.deepEqual([y.delta.baseline.from, y.delta.baseline.to, y.delta.baseline.label, y.delta.baseline.n], [1970, 1979, "1970년대", 10]);
+  assert.equal(y.delta.baseline.mean, 8);
+  assert.deepEqual([y.delta.recent.from, y.delta.recent.to], [2017, 2026]); // 5월은 2026년에 끝남
+  assert.equal(y.delta.recent.mean, 12.7); // 2017~2019 12℃ ×3, 2020~2026 13℃ ×7
+  assert.equal(y.delta.delta, 4.7);
+  assert.deepEqual(y.decadeMeans.map((d) => [d.decade, d.mean, d.n, d.status]), [
+    [1970, 8, 10, "complete"], [1980, 9, 10, "complete"], [1990, 10, 10, "complete"], [2000, 11, 10, "complete"], [2010, 12, 10, "complete"], [2020, 13, 7, "ongoing"],
+  ]);
+  // 5월은 2026년에 끝났으므로 2020s 는 7개 해(2020~2026) — 연대가 아직 안 끝났으므로 진행 중
+  assert.match(y.text.join(" "), /1970~1979년 평균\(8℃\)/);
+});
+
+test("연도별 비교: 진행 중인 달이면 마지막 연대는 '진행 중'", () => {
+  const y = yearlyCompare(store70(), "avg_temp", parsePeriod("month:10"), { fromYear: 1970, toYear: 2026, asOf: AS_OF });
+  const last = y.decadeMeans[y.decadeMeans.length - 1];
+  assert.deepEqual([last.decade, last.status, last.n, last.rangeTo], [2020, "ongoing", 6, 2026]); // 2020~2025 의 6개 해(2026 은 10월이 진행 중이라 값 없음)
+});
+
+test("연도별 비교: 시작 연도를 1990 으로 고르면 기준은 1990년대(예전과 같은 값)", () => {
+  const y = yearlyCompare(store70(), "avg_temp", MAY, { fromYear: 1990, toYear: 2026, asOf: AS_OF });
+  assert.deepEqual([y.delta.baseline.from, y.delta.baseline.to], [1990, 1999]);
+  assert.equal(y.delta.baseline.mean, 10);
+  assert.deepEqual(y.decadeMeans.map((d) => d.decade), [1990, 2000, 2010, 2020]);
+  // 예전 호출(range 없음: 지역별·질문 카드)은 1990~1999 고정 그대로
+  const legacy = decadeDelta(getMetric("avg_temp"), yearRows(store70(), "avg_temp", MAY, 1970, 2026, AS_OF));
+  assert.deepEqual([legacy.baseline.from, legacy.baseline.to, legacy.baseline.mean], [1990, 1999, 10]);
+});
+
+test("연도별 비교: 1970년대에 온전한 해가 8개 미만이면 다음 연대(1980년대)를 기준으로", () => {
+  // 1972~1974 의 5월에 2일 결측 → 1970s 온전한 해 7개
+  const y = yearlyCompare(store70([1972, 1973, 1974]), "avg_temp", MAY, { fromYear: 1970, toYear: 2026, asOf: AS_OF });
+  assert.deepEqual([y.delta.baseline.from, y.delta.baseline.n, y.delta.baseline.mean], [1980, 10, 9]);
+  const d70 = y.decadeMeans.find((d) => d.decade === 1970);
+  assert.deepEqual([d70.n, d70.status, d70.mean], [7, "partial", 8]); // 자료 부족 연대는 평균을 내되 partial 로 표시
+});
+
+test("연도별 비교: 조회 범위가 연대 일부만 덮으면 그 연대는 기준이 아니고 partial", () => {
+  const y = yearlyCompare(store70(), "avg_temp", MAY, { fromYear: 1995, toYear: 2026, asOf: AS_OF });
+  assert.deepEqual([y.delta.baseline.from, y.delta.baseline.to], [2000, 2009]); // 1990s 는 범위 안 5개 해뿐(<8)
+  assert.deepEqual([y.decadeMeans[0].decade, y.decadeMeans[0].n, y.decadeMeans[0].status], [1990, 5, "partial"]);
+  // 기준 연대가 최근 10개 연도와 겹치면 비교하지 않음
+  const o = yearlyCompare(store70(), "avg_temp", MAY, { fromYear: 2015, toYear: 2026, asOf: AS_OF });
+  assert.equal(o.delta.available, false);
+  assert.equal(o.delta.baseline.from, 2010); // 8개 이상인 연대가 없으면 범위의 가장 이른 연대를 이유 표시용으로 씀
+  assert.match(o.delta.reason, /겹쳐/);
+});
+
+test("decadeMeans: 온전한 해가 없는 연대는 mean=null", () => {
+  const s = buildDailyStore("9", rowsFor("1980-01-01", "2026-10-09", flat()));
+  const rows = yearRows(s, "avg_temp", MAY, 1970, 2026, AS_OF);
+  const dm = decadeMeans(getMetric("avg_temp"), rows, { lastEnded: 2026 });
+  assert.deepEqual([dm[0].decade, dm[0].mean, dm[0].n], [1970, null, 0]);
+});
+
+test("API: 연도별 비교 응답에 decadeMeans 추가, 기존 필드(rows·summary·delta·table) 유지, 겹쳐보기는 영향 없음", async () => {
+  const api = apiWith({ 108: store70() });
+  const r = fakeRes();
+  await api({ method: "GET" }, r, new URL("/api/stats/yearly?station=108&period=month:5&metric=avg_temp&from=1970&to=2026", "http://x"));
+  const j = JSON.parse(r.body);
+  for (const k of ["rows", "summary", "delta", "ongoing", "text", "table", "metric", "period"]) assert.ok(k in j, k);
+  assert.equal(j.delta.baseline.from, 1970);
+  assert.equal(j.decadeMeans.length, 6);
+  // 시작 연도를 안 주면 예전처럼 1990 (inal 프록시 호환)
+  const r2 = fakeRes();
+  await api({ method: "GET" }, r2, new URL("/api/stats/yearly?station=108&period=month:5&metric=avg_temp", "http://x"));
+  assert.equal(JSON.parse(r2.body).fromYear, 1990);
+  assert.equal(JSON.parse(r2.body).delta.baseline.from, 1990);
+  const r3 = fakeRes();
+  await api({ method: "GET" }, r3, new URL("/api/stats/overlay?station=108&period=month:5&metric=avg_temp&years=1975,2020", "http://x"));
+  assert.equal(r3.status, 200);
+  assert.ok(!("decadeMeans" in JSON.parse(r3.body)));
 });

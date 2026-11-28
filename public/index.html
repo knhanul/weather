@@ -433,11 +433,16 @@
     .sx-chart .miss { fill:#e9eef6; }
     .sx-chart .miss-t { fill:#8a97ad; font-size:10px; }
     .sx-chart .ref { stroke-width:2; stroke-dasharray:5 4; fill:none; }
+    .sx-chart .stp { stroke-width:4; opacity:.55; fill:none; stroke-linecap:butt; }
+    .sx-chart .stp-d { stroke-dasharray:7 5; opacity:.7; }
+    .sx-chart .stp-t { font-size:11px; font-weight:700; paint-order:stroke; stroke:#fff; stroke-width:3px; stroke-linejoin:round; }
     .sx-chart .hv { stroke:var(--fg); stroke-width:1; stroke-dasharray:3 3; opacity:.5; }
     .sx-legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:var(--muted); margin-top:6px; }
     .sx-legend i { display:inline-block; width:14px; height:4px; border-radius:2px; vertical-align:middle; margin-right:5px; }
     .sx-legend i.bar { height:10px; width:9px; }
     .sx-legend i.dash { height:0; border-top:2px dashed currentColor; }
+    .sx-legend i.step { height:4px; width:18px; opacity:.6; }
+    .sx-legend i.dstep { height:4px; width:18px; opacity:.75; background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px) !important; }
     .sx-legend i.box { height:10px; width:12px; background:#e9eef6; }
     .sx-tools { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between; margin-top:12px; }
     .sx-tools a.dl-chip-btn { display:inline-flex; align-items:center; text-decoration:none; }

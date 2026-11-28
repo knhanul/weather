@@ -335,6 +335,7 @@
     const all = [];
     cfg.series.forEach((s) => s.values.forEach((v) => v != null && all.push(v)));
     (cfg.refs || []).forEach((r) => all.push(r.value));
+    (cfg.steps || []).forEach((r) => all.push(r.value));
     let lo = all.length ? Math.min(...all) : 0;
     let hi = all.length ? Math.max(...all) : 1;
     if (cfg.type === "bar") {
@@ -386,6 +387,16 @@
     for (const r of cfg.refs || []) {
       const y = f(Y(r.value));
       g += `<line class="ref" stroke="${r.color}" x1="${f(ml + bw * r.from)}" x2="${f(ml + bw * (r.to + 1))}" y1="${y}" y2="${y}"/>`;
+    }
+    for (const st of cfg.steps || []) {
+      const y = f(Y(st.value));
+      const x1 = f(ml + bw * st.from + 1);
+      const x2 = f(ml + bw * (st.to + 1) - 1);
+      g += `<line class="stp${st.dashed ? " stp-d" : ""}" stroke="${st.color}" x1="${x1}" x2="${x2}" y1="${y}" y2="${y}"/>`;
+      if (st.label && x2 - x1 >= 44) {
+        const above = y - 8 >= mt + 8;
+        g += `<text class="stp-t" fill="${st.color}" x="${f((x1 + x2) / 2)}" y="${above ? y - 7 : y + 15}" text-anchor="middle">${E(st.label)}</text>`;
+      }
     }
     if (cfg.type === "line") {
       cfg.series.forEach((s) => {
@@ -591,13 +602,14 @@
     const yrs = (list) => list.map((y) => `${y}년`).join(", ");
     const dateOf = (y) => (ext && rowBy.get(y)?.date ? ` (${md(rowBy.get(y).date)})` : "");
     const key = [];
+    const baseLbl = d.baseline && d.baseline.label ? d.baseline.label : `${d.baseline.from}년대`;
     if (s.highest) key.push(`<div><span>${hiW}</span><b>${fv(s.highest.value, m)}</b><small>${E(yrs(s.highest.years.slice(0, 3)))}${s.highest.years.length > 3 ? ` 외 ${s.highest.years.length - 3}개` : ""}${s.highest.years.length === 1 ? dateOf(s.highest.years[0]) : ""}</small></div>`);
     if (s.lowest) key.push(`<div><span>${loW}</span><b>${fv(s.lowest.value, m)}</b><small>${E(yrs(s.lowest.years.slice(0, 3)))}${s.lowest.years.length > 3 ? ` 외 ${s.lowest.years.length - 3}개` : ""}${s.lowest.years.length === 1 ? dateOf(s.lowest.years[0]) : ""}</small></div>`);
     if (s.latest) key.push(`<div><span>최근 비교 가능한 해 · ${s.latest.year}년</span><b>${fv(s.latest.value, m)}</b><small>${s.latest.rank.of}개 연도 중 ${ord} ${s.latest.rank.high}위${s.latest.date ? ` · ${md(s.latest.date)}` : ""}${s.latest.missing ? ` · ${E(MISS({ status: "complete", missing: s.latest.missing, missingDates: s.latest.missingDates }))}` : ""}</small></div>`);
     key.push(
       d.available
-        ? `<div><span>1990년대 대비 변화</span><b class="${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}${d.pct != null ? ` <small style="display:inline">(${d.pct > 0 ? "+" : d.pct < 0 ? "−" : "±"}${Math.abs(d.pct)}%)</small>` : ""}</b><small>${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} (${d.baseline.n}개 연도) → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)} (${d.recent.n}개 연도)</small></div>`
-        : `<div><span>1990년대 대비 변화</span><b style="font-size:14px">비교하지 않음</b><small>${E(d.reason || "자료 부족")}</small></div>`,
+        ? `<div><span>${E(baseLbl)} 대비 변화</span><b class="${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}${d.pct != null ? ` <small style="display:inline">(${d.pct > 0 ? "+" : d.pct < 0 ? "−" : "±"}${Math.abs(d.pct)}%)</small>` : ""}</b><small>${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} (${d.baseline.n}개 연도) → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)} (${d.recent.n}개 연도)</small></div>`
+        : `<div><span>${E(baseLbl)} 대비 변화</span><b style="font-size:14px">비교하지 않음</b><small>${E(d.reason || "자료 부족")}</small></div>`,
     );
     key.push(`<div><span>계산에 쓴 자료</span><b>${s.completeYears}개 연도</b><small>${r.fromYear}~${r.toYear}년 중 · 관측일 ${num(obsSum, 0)}일 · 자료 ${E(r.asOf)}까지</small></div>`);
     const warn = [];
@@ -618,18 +630,29 @@
       if (x.status === "ongoing") shade.push({ i, label: "진행" });
     });
     const refs = [];
+    const idx = (y) => r.rows.findIndex((x) => x.year === y);
+    // 10년(연대별) 평균 계단선 — 연도 값 선보다 옅고 굵은 청록. 진행 중·자료 부족 연대는 점선.
+    // 기준 연대(1970년대 등)는 계단선이 그대로 기준선이라 예전의 회색 기준 점선은 겹쳐 그리지 않는다(최근 구간 점선만 유지).
+    const STEP_COLOR = "#0d9488";
+    const decades = (r.decadeMeans || []).filter((x) => x.mean != null);
+    const steps = decades
+      .map((x) => ({ from: idx(x.rangeFrom), to: idx(x.rangeTo), value: x.mean, color: STEP_COLOR, dashed: x.status !== "complete", label: fv(x.mean, m).replace(/\s+/g, ""), key: x.decade }))
+      .filter((x) => x.from >= 0 && x.to >= 0);
     if (d.available) {
-      const idx = (y) => r.rows.findIndex((x) => x.year === y);
-      const bi = [idx(d.baseline.from), idx(d.baseline.to)];
       const ri = [idx(d.recent.from), idx(d.recent.to)];
-      if (bi[0] >= 0 && bi[1] >= 0) refs.push({ from: bi[0], to: bi[1], value: d.baseline.mean, color: "#64748b" });
       if (ri[0] >= 0 && ri[1] >= 0) refs.push({ from: ri[0], to: ri[1], value: d.recent.mean, color: "#c2410c" });
     }
+    const dashedDec = decades.filter((x) => x.status !== "complete");
+    if (dashedDec.length)
+      warn.push(`10년 평균 점선: ${dashedDec.map((x) => `${x.label} ${fv(x.mean, m)}(온전한 ${x.n}개 연도 · ${x.status === "ongoing" ? "진행 중인 연대" : "자료 부족 또는 조회 범위 일부"})`).join(", ")} — 확정 값이 아니라 참고용입니다.`);
+    const decOf = (y) => decades.find((x) => y >= x.from && y <= x.to);
     const tip = (i) => {
       const x = r.rows[i];
       if (!x || x.status === "nodate" || x.status === "future") return x ? `<b>${x.year}년</b><br>${E(STATUS[x.status])}` : "";
       const v = x.status === "complete" ? `${E(m.label)} <b>${fv(x.value, m)}</b>${x.date ? ` · ${md(x.date)}` : ""}${missTip(x)}` : x.status === "ongoing" ? `진행 중(${E(x.until)}까지) · 구간 전체 값 없음` : `<span>${E(STATUS[x.status])} — 값을 내지 않음</span>`;
-      return `<b>${x.year}년</b> <span class="tip-sub">${ymdDot(x.start)}~${ymdDot(x.end)} · ${x.days}일</span><br>${v}<br><span class="tip-sub">관측 ${x.obs}/${x.days}일 · ${SOURCE}</span>`;
+      const dc = decOf(x.year);
+      const dcTxt = dc ? `<br><span style="color:#5eead4">10년 평균 · ${E(dc.label)} <b>${fv(dc.mean, m)}</b></span> <span class="tip-sub">(${dc.n}개 연도${dc.status === "ongoing" ? " · 진행 중" : dc.status === "partial" ? " · 자료 부족" : ""}${d.available && d.baseline.from === dc.from ? " · 비교 기준" : ""})</span>` : "";
+      return `<b>${x.year}년</b> <span class="tip-sub">${ymdDot(x.start)}~${ymdDot(x.end)} · ${x.days}일</span><br>${v}${dcTxt}<br><span class="tip-sub">관측 ${x.obs}/${x.days}일 · ${SOURCE}</span>`;
     };
     out.innerHTML = `
       <h2 class="sx-q">${E(q)}${window.InfoTip.sub(`${E(r.fromYear)}~${E(r.toYear)}년 · ${E(r.period.label)}`, `${E(r.fromYear)}~${E(r.toYear)}년 · 해마다 같은 날짜 구간(${E(r.period.label)})을 집계 · ${E(m.def)}`, { label: "기준" })}</h2>
@@ -638,13 +661,15 @@
       ${warn.map((w) => `<p class="sx-warn">${E(w)}</p>`).join("")}${missHtml}
       ${ok ? `<div class="sx-chart" id="yxChart"></div>${legendHtml([
         { label: `${m.label}(${m.unit}) · ${m.chart === "line" ? "선" : "막대"}`, color: COLORS[0], cls: m.chart === "bar" ? "bar" : "" },
-        ...(refs.length ? [{ label: `${d.baseline.from}~${d.baseline.to}년 평균`, color: "#64748b", cls: "dash" }, { label: `${d.recent.from}~${d.recent.to}년 평균`, color: "#c2410c", cls: "dash" }] : []),
+        ...(steps.length ? [{ label: "10년 평균", color: STEP_COLOR, cls: "step" }] : []),
+        ...(dashedDec.length ? [{ label: "10년 평균(진행 중·자료 부족)", color: STEP_COLOR, cls: "dstep" }] : []),
+        ...(refs.length ? [{ label: `최근 ${d.recent.from}~${d.recent.to}년 평균`, color: "#c2410c", cls: "dash" }] : []),
         ...(shade.length ? [{ label: "자료 부족·진행 중(값 없음)", cls: "box" }] : []),
       ])}` : stateHtml("이 조건에서 자료가 온전한 연도가 없어 그래프를 그리지 않습니다.")}
       <div class="sx-tools"><span class="muted">같은 계산 결과${window.InfoTip.btn("그래프·요약표·CSV 는 같은 계산 결과입니다.", { label: "CSV 안내" })}</span><a class="dl-chip-btn" href="${E(url)}&format=csv" download>통계 결과 CSV 내려받기</a></div>
       ${tableHtml(r.table, (row, i) => r.rows[i].status !== "complete")}
       ${window.InfoTip.note(`출처: ${SOURCE}`, `원자료(일자료·시간자료)는 <a href="#/daily-weather">일별 날씨</a>·<a href="#/hourly-weather">시간별 날씨</a>에서 보고, <a href="#/view-settings">보기 설정</a>에서 CSV 로 받습니다. 출처: ${SOURCE}.`, { cls: "muted", label: "원자료 안내" })}
-      ${rulesHtml(m, [`1990년대 대비: ${BASE_TEXT()}`])}`;
+      ${rulesHtml(m, [`${baseLbl} 대비: ${BASE_TEXT(d)}`])}`;
     if (ok)
       chart($id("yxChart"), {
         labels,
@@ -653,12 +678,13 @@
         series: [{ name: m.label, color: COLORS[0], values: r.rows.map((x) => (x.status === "complete" ? x.value : null)) }],
         shade,
         refs,
+        steps,
         tip,
         xLabel: (i) => (labels.length > 12 ? `'${labels[i].slice(2)}` : labels[i]),
         aria: `${q} 연도별 ${m.label} 그래프`,
       });
   }
-  const BASE_TEXT = () => `1990~1999년 평균과, 구간이 끝난 마지막 해부터 거꾸로 10개 연도의 평균을 비교(각각 자료가 온전한 해 8개 이상일 때만)`;
+  const BASE_TEXT = (d) => `고른 연도 범위 안에서 자료가 온전한 해가 8개 이상인 가장 이른 10년 구간(${d && d.baseline ? `${d.baseline.from}~${d.baseline.to}년` : "예: 1970~1979년"})의 평균과, 구간이 끝난 마지막 해부터 거꾸로 10개 연도의 평균을 비교(각각 자료가 온전한 해 8개 이상일 때만). 그래프의 '10년 평균'은 연대(1970~1979, 1980~1989 …)별 온전한 해 평균입니다.`;
 
   function renderOverlay(out, r, url) {
     const m = r.metric;
