@@ -460,6 +460,15 @@ export function decadeDelta(metric, rowsByYear, { okYear = null, range = null } 
   return res;
 }
 
+// 질문 카드용 '가장 오랜 기준 연대' 비교: 보유 연도 전체(rowsByYear 의 첫해~끝해)를 범위로 삼아, 온전한 해가 8개 이상인 가장 이른 10년 연대를 기준으로 쓴다
+// (일자료가 1970년부터인 지점은 1970년대). 같은 규칙을 연도별 비교의 기준 연대(range 모드)가 쓰므로 두 화면의 기준이 같다. 기본 decadeDelta(1990~1999 고정)는 그대로 둔다.
+export function decadeDeltaLong(metric, rowsByYear, opts = {}) {
+  const ys = rowsByYear.map((r) => r.year);
+  if (!ys.length) return decadeDelta(metric, rowsByYear, opts);
+  return decadeDelta(metric, rowsByYear, { ...opts, range: { from: Math.min(...ys), to: Math.max(...ys) } });
+}
+
+
 // 연대별(10년) 평균 — 연도별 그래프 위에 겹쳐 그리는 값. rows = 조회 범위의 연도 행(yearRows), lastEnded = 끝난 마지막 해.
 // status: complete(연대가 끝났고 조회 범위 안에 10개 해가 모두 있고 온전한 해 ≥ 8) | partial(자료 부족: 온전한 해 < 8 또는 조회 범위가 연대 일부만 덮음) | ongoing(진행 중 연대)
 // mean 은 조회 범위 안의 '온전한 해'만으로 낸다(채우거나 추정하지 않음). 온전한 해가 없으면 mean = null.
@@ -729,7 +738,7 @@ export const RULES = [
   "강수일수 = 일강수량 0.1mm 이상인 날(비·눈·진눈깨비 등 모든 강수 포함, 기상청 정의). 폭염일수 = 일최고기온 33℃ 이상인 날(기상청 정의).",
   "'최고기온 30℃ 이상인 날', '하루 50mm 이상 강수일'은 이 서비스의 기준이며 기상청 특보·계절 시작 기준이 아닙니다.",
   "'최고기온 평균'은 날마다의 최고기온을 평균한 값이고, '기간 중 가장 높은 기온'은 가장 더웠던 하루의 최고기온입니다.",
-  "연도별 비교의 기준 연대 변화 = 최근 완료된 10개 연도 평균 − 기준 연대 평균. 기준 연대는 고른 연도 범위 안에서 자료가 온전한 해가 8개 이상인 가장 이른 10년 구간(1970~2026이면 1970~1979, 1990~이면 1990~1999)이고, 그래프의 10년 평균은 연대별(1970~1979 … 2020~) 온전한 해 평균입니다(진행 중·자료 부족 연대는 점선). 지역별 비교·질문 카드·생활 속 날씨의 '1990년대 대비'는 1990~1999년 평균 기준입니다. 두 구간 모두 자료가 온전한 해가 8개 이상일 때만 계산합니다. 기온 차이는 ℃, 강수량은 mm, 날 수는 일로 표시하고, 기준값이 0이면 증감률을 내지 않습니다.",
+  "연도별 비교의 기준 연대 변화 = 최근 완료된 10개 연도 평균 − 기준 연대 평균. 기준 연대는 고른 연도 범위 안에서 자료가 온전한 해가 8개 이상인 가장 이른 10년 구간(1970~2026이면 1970~1979, 1990~이면 1990~1999)이고, 그래프의 10년 평균은 연대별(1970~1979 … 2020~) 온전한 해 평균입니다(진행 중·자료 부족 연대는 점선). 지역별 비교의 '1990년대 대비'는 1990~1999년 평균 기준입니다. 질문 카드·생활 속 질문(일자료 기준 카드)은 지점 일자료 전체에서 자료가 온전한 해가 8개 이상인 가장 이른 10년(서울은 1970~1979)을 크게, 예전 기준인 1990년대 대비를 작은 회색 줄로 함께 보입니다(두 기준 연대가 같거나 가장 오랜 연대를 못 구하면 한 가지만). 시간자료로 세는 항목(열대야·출퇴근 등)은 시간자료가 1990년부터라 1990년대 기준을 씁니다. 두 구간 모두 자료가 온전한 해가 8개 이상일 때만 계산합니다. 기온 차이는 ℃, 강수량은 mm, 날 수는 일로 표시하고, 기준값이 0이면 증감률을 내지 않습니다.",
   "순위는 같은 값이면 같은 순위입니다. 과거 관측 결과이며 앞으로의 예보·확률이 아닙니다.",
 ];
 
@@ -797,12 +806,23 @@ export function thresholdDates(store, metricId, p, { fromYear, toYear, asOf, dat
   const rows = [];
   for (let y = fromYear; y <= toYear; y++) rows.push(thresholdDatesYear(store, metricId, p, y, asOf));
   const all = [];
-  for (let y = Math.min(dataFrom, fromYear); y <= Math.max(toYear, +asOf.slice(0, 4)); y++) all.push(thresholdDatesYear(store, metricId, p, y, asOf));
+  // 가장 오랜 기준 연대(1970년대 등) 비교용으로 일자료 첫해까지 한 번에 계산해 두고, 기존 1990~ 비교는 그 뒤쪽만 쓴다
+  const dataFirst = store.firstDate && /^\d{4}/.test(store.firstDate) ? +store.firstDate.slice(0, 4) : dataFrom;
+  const allLong = [];
+  for (let y = Math.min(dataFrom, fromYear, dataFirst); y <= Math.max(toYear, +asOf.slice(0, 4)); y++) {
+    const r = thresholdDatesYear(store, metricId, p, y, asOf);
+    allLong.push(r);
+    if (y >= Math.min(dataFrom, fromYear)) all.push(r);
+  }
   // 첫날 비교: 그런 날이 있었던 온전한 해만(없던 해는 '날짜 없음'이라 평균에 넣지 않음)
   const asRows = (key) => all.map((r) => ({ year: r.year, status: r.status === "complete" && r[key] != null ? "complete" : r.status === "complete" ? "noevent" : r.status, raw: r[key] }));
   const firstDelta = decadeDelta(POS_METRIC, asRows("firstPos"));
   const lastDelta = decadeDelta(POS_METRIC, asRows("lastPos"));
   const countDelta = decadeDelta(CNT_METRIC, all.map((r) => ({ year: r.year, status: r.status, raw: r.count })));
+  const asRowsLong = (key) => allLong.map((r) => ({ year: r.year, status: r.status === "complete" && r[key] != null ? "complete" : r.status === "complete" ? "noevent" : r.status, raw: r[key] }));
+  const firstDeltaLong = decadeDeltaLong(POS_METRIC, asRowsLong("firstPos"));
+  const lastDeltaLong = decadeDeltaLong(POS_METRIC, asRowsLong("lastPos"));
+  const countDeltaLong = decadeDeltaLong(CNT_METRIC, allLong.map((r) => ({ year: r.year, status: r.status, raw: r.count })));
   const ok = rows.filter((r) => r.status === "complete");
   const withFirst = ok.filter((r) => r.first);
   const summary = {
@@ -824,7 +844,7 @@ export function thresholdDates(store, metricId, p, { fromYear, toYear, asOf, dat
   if (ong && ong.first) text.push(`진행 중인 ${ong.year}년은 ${mdOf(ong.first)}에 처음 기록했습니다(${mdOf(ong.until)}까지 ${ong.countSoFar}일).`);
   const mt = missingText(summary.missing1);
   if (mt) text.push(`${mt} 빠진 날이 그런 날이었는지는 알 수 없어 일수·첫날·마지막 날은 유효일 기준입니다.`);
-  return { metric: metricInfo(metricId), period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, rows, summary, firstDelta, lastDelta, countDelta, ongoing: ong, text };
+  return { metric: metricInfo(metricId), period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, rows, summary, firstDelta, lastDelta, countDelta, firstDeltaLong, lastDeltaLong, countDeltaLong, ongoing: ong, text };
 }
 
 // ---------------------------------------------------------------- 연속 강수·무강수(결측일을 건너뛰어 잇지 않음)

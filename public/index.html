@@ -401,6 +401,7 @@
     .q-card .v { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--pri-dark); }
     .q-card .v.up { color:#c2410c; } .q-card .v.down { color:#0369a1; } .q-card .v.na { font-size:13px; font-weight:600; color:var(--muted); }
     .q-card small { color:var(--muted); font-size:12px; }
+    .q-card small.q-sub { color:#8a94a3; font-size:11.5px; margin-top:-2px; }
     .q-card .go { margin-top:auto; font-size:12.5px; color:var(--pri); font-weight:600; }
     .sx-ctl { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:flex-end; }
     .sx-ctl > div { display:flex; flex-direction:column; gap:4px; min-width:0; }
@@ -667,7 +668,7 @@
           <div class="st-panel" id="tabQuestions" hidden>
             <div class="card"><h2 class="sx-q">질문으로 보는 날씨<small data-it-tag="일자료 1970년~ · 시간자료 1990년~" data-it-label="기준">일상적인 질문을 기상청 관측(일자료 1970년~, 시간자료 1990년~)으로 답합니다. 앞으로의 예보·확률이 아닙니다.</small></h2><div class="sx-ctl" id="qxCtl"></div></div>
             <div class="card q-wrap">
-              <div class="chart-head"><div><h2>우리 동네는 어떻게 달라졌을까</h2><p class="muted" id="qCardsNote">선택한 지점의 1990~1999년 평균과 최근 완료된 10개 연도 평균을 비교합니다.</p></div></div>
+              <div class="chart-head"><div><h2>우리 동네는 어떻게 달라졌을까</h2><p class="muted" id="qCardsNote">선택한 지점의 카드마다 가장 오랜 기준 연대 평균과 최근 완료된 10개 연도 평균을 비교합니다.</p></div></div>
               <div class="q-cards" id="qCards"></div>
             </div>
             <div class="card" id="qxLife"></div>

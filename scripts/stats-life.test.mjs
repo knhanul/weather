@@ -335,3 +335,62 @@ test("시간자료 캐시: 처음엔 1990년부터 한 해씩, 저장 뒤엔 그
   await sh.get("108");
   assert.equal(calls.length, 0); // 그 뒤엔 메모리
 });
+
+// ---------------------------------------------------------------- 질문 카드: 가장 오랜 기준 연대(deltaLong) + 예전 1990년대 기준(delta)
+const decTemp = (y) => 8 + Math.floor((y - 1970) / 10); // 연대마다 1℃ 오름(1970s=8 … 2020s=13)
+function cardsApi(store) {
+  return createStatsApi({
+    statsData: { get: async () => store, version: () => 1 },
+    stations: async () => [{ station_id: "108", station_name: "서울", enabled: true }],
+    officialDate: () => "2026-10-09",
+    json: jsonFn,
+  });
+}
+async function getJ(api, u) {
+  const r = fakeRes();
+  await api({ method: "GET" }, r, new URL(u, "http://x"));
+  assert.equal(r.status, 200, u);
+  return JSON.parse(r.body);
+}
+test("질문 카드(API): delta 는 예전처럼 1990년대 기준, deltaLong 은 일자료 첫 온전한 연대(1970년대) 기준", async () => {
+  const store = buildDailyStore("108", rowsFor("1970-01-01", "2026-10-09", (d) => flat({ avg_temperature: decTemp(+d.slice(0, 4)), max_temperature: decTemp(+d.slice(0, 4)) + 8 })(d)));
+  const api = cardsApi(store);
+  for (const q of ["", "&set=life"]) {
+    const j = await getJ(api, `/api/stats/highlights?station=108${q}`);
+    const c = j.cards.find((x) => x.metric === "avg_temp" && x.period === "year");
+    // 최근 10개 연도 = 2016~2025 → 연대 평균 2010s 12, 2020s 13 → 2016~2025 평균 ≈ 12.6
+    assert.deepEqual([c.delta.baseline.from, c.delta.baseline.to, c.delta.baseline.mean], [1990, 1999, 10]);
+    assert.deepEqual([c.deltaLong.baseline.from, c.deltaLong.baseline.to, c.deltaLong.baseline.mean], [1970, 1979, 8]);
+    assert.equal(c.deltaLong.available, true);
+    assert.deepEqual([c.deltaLong.recent.from, c.deltaLong.recent.to], [c.delta.recent.from, c.delta.recent.to]);
+    assert.equal(+(c.deltaLong.delta - c.delta.delta).toFixed(1), 2); // 1970년대가 1990년대보다 2℃ 낮음
+    assert.ok(c.textLong.includes("1970~1979년"));
+  }
+});
+test("질문 카드(API): 1970년대 자료가 8개 해 미만이면 1980년대, 일자료가 1995년부터면 2000년대가 가장 오랜 기준", async () => {
+  // 1970~1974 만 없고(1975 시작) → 1970s 는 5개 해뿐(<8) → 1980s
+  const s75 = buildDailyStore("108", rowsFor("1975-01-01", "2026-10-09", flat({ avg_temperature: 10 })));
+  const a = (await getJ(cardsApi(s75), "/api/stats/highlights?station=108")).cards[0];
+  assert.deepEqual([a.deltaLong.baseline.from, a.delta.baseline.from], [1980, 1990]);
+  const s95 = buildDailyStore("108", rowsFor("1995-01-01", "2026-10-09", flat({ avg_temperature: 10 })));
+  const b = (await getJ(cardsApi(s95), "/api/stats/highlights?station=108")).cards[0];
+  assert.equal(b.delta.available, false); // 예전 기준: 1990년대에 온전한 해 5개뿐
+  assert.deepEqual([b.deltaLong.available, b.deltaLong.baseline.from], [true, 2000]);
+});
+test("더위 첫날(API): firstDeltaLong 은 1970년대 기준, 기존 firstDelta 는 1990년대 기준 그대로", async () => {
+  const store = buildDailyStore("108", rowsFor("1970-01-01", "2026-10-09", (d) => {
+    const y = +d.slice(0, 4);
+    const start = y < 1990 ? "07-20" : y < 2000 ? "07-10" : "06-20";
+    return flat({ max_temperature: d.slice(5) >= start && d.slice(5) <= "08-20" ? 31 : 20 })(d);
+  }));
+  const j = await getJ(cardsApi(store), "/api/stats/life/heat?station=108");
+  assert.deepEqual([j.firstDelta.baseline.from, j.firstDeltaLong.baseline.from], [1990, 1970]);
+  assert.equal(posToMd(j.firstDelta.baseline.mean), "7/10");
+  assert.equal(posToMd(j.firstDeltaLong.baseline.mean), "7/20");
+  assert.equal(j.firstDeltaLong.delta - j.firstDelta.delta, -10); // 1970년대 기준이 10일 더 늦음 → 더 많이 빨라짐
+  assert.equal(j.countDeltaLong.available, true);
+  // 주말 비: from 으로 첫해를 넓히면 그 해부터 센다(카드가 1970~ 로 부름)
+  const w = await getJ(cardsApi(store), "/api/stats/life/weekend?station=108&from=1970");
+  const w0 = await getJ(cardsApi(store), "/api/stats/life/weekend?station=108");
+  assert.deepEqual([w.fromYear, w0.fromYear], [1970, 1990]);
+});

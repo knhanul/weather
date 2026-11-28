@@ -454,6 +454,21 @@
   });
   const legendHtml = (items) => `<div class="sx-legend">${items.map((x) => `<span><i class="${x.cls || ""}" style="${x.color ? `background:${x.color};color:${x.color}` : ""}"></i>${E(x.label)}</span>`).join("")}</div>`;
 
+  // 질문 카드 숫자: 그 자료로 볼 수 있는 가장 오랜 기준 연대(deltaLong, 일자료 첫해부터 온전한 해 8개 이상인 연대 — 서울은 1970년대) 대비를 크게,
+  // 예전 기준(1990년대 대비, delta)을 작은 회색 줄로. deltaLong 을 못 구하면(자료 부족) 예전 값만 쓰고, 두 기준 연대가 같으면 회색 줄은 내지 않는다.
+  // (시간자료 1990~ 로 세는 카드는 이 함수를 쓰지 않고 1990년대 기준 그대로 둔다 — 지금 질문 화면의 카드는 모두 일자료 기준)
+  function qPick(long, legacy) {
+    const main = long && long.available ? long : legacy;
+    const sub = main === long && legacy && legacy.available && long.baseline.from !== legacy.baseline.from ? legacy : null;
+    return { main, sub };
+  }
+  const qSub = (sub, text) => (sub ? `<small class="q-sub">${sub.baseline.from}년대 대비 ${text}</small>` : "");
+  function qCardVal(c, d, sub, m, label) {
+    return d.available
+      ? `<span class="v ${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}</span><small>${E(label)} · ${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)}</small>${qSub(sub, signed(sub?.delta, m.unit))}`
+      : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`;
+  }
+
   // ------------------------------------------------------------ 한눈에 보기: 질문 카드
   async function loadCards() {
     const host = $id("qCards");
@@ -462,7 +477,7 @@
     const my = ++reqs.h;
     host.innerHTML = stateHtml("질문 카드를 계산하는 중…");
     let r;
-    let extra = [null, null, null];
+    let extra = [null, null, null, null];
     try {
       await loadMeta();
       const enc = encodeURIComponent(st);
@@ -471,6 +486,7 @@
         getJson(`/api/stats/life/heat?station=${enc}`).catch(() => null),
         getJson(`/api/stats/life/weekend?station=${enc}`).catch(() => null),
         getJson(`/api/stats/records?station=${enc}`).catch(() => null),
+        getJson(`/api/stats/life/weekend?station=${enc}&from=${dailyFirstYear(st)}`).catch(() => null),
       ]);
     } catch (e) {
       if (my !== reqs.h) return;
@@ -479,26 +495,28 @@
       return;
     }
     if (my !== reqs.h) return;
-    $id("qCardsNote").innerHTML = `${E(stName(st))} · 1990년대 → 최근 10년${window.InfoTip.btn(`${E(stName(st))} 관측값 · 1990~1999년 평균과 최근 완료된 10개 연도 평균의 차이 · 자료 ${E(r.asOf)}까지`, { label: "비교 기준" })}`;
+    $id("qCardsNote").innerHTML = `${E(stName(st))} · 카드마다 가장 오랜 기준 연대 → 최근 10년${window.InfoTip.btn(`${E(stName(st))} 관측값(공식 일자료) · 카드마다 자료가 온전한 해가 8개 이상인 가장 이른 10년(보통 1970년대) 평균과 최근 완료된 10개 연도 평균의 차이 · 작은 회색 줄은 예전 기준인 1990년대 대비 · 자료 ${E(r.asOf)}까지`, { label: "비교 기준" })}`;
     const card = (c) => {
-      const d = c.delta;
+      const { main: d, sub } = qPick(c.deltaLong, c.delta);
       const m = c.metricInfo;
       const href = `#/stats/yearly?${new URLSearchParams({ station: st, metric: c.metric, period: c.period, from: String(dailyFirstYear(st)), to: String(+r.asOf.slice(0, 4)) })}`;
-      const val = d.available
-        ? `<span class="v ${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}</span><small>${E(c.periodLabel)} ${E(m.label)} · ${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)}</small>`
-        : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`;
+      const val = qCardVal(c, d, sub, m, `${c.periodLabel} ${m.label}`);
       return `<a class="q-card" href="${href}"><span class="q">${E(c.q)}</span>${val}<span class="go">연도별 비교에서 보기 ›</span></a>`;
     };
     const other = st === "159" ? "108" : "159";
     const regionHref = `#/stats/region?${new URLSearchParams({ stations: `${st},${other}`, view: "period", period: "season:summer" })}`;
-    const [heat, wk, recs] = extra;
+    const [heat, wk, recs, wkLong] = extra;
     const lq = (view) => `#/stats/life?${new URLSearchParams({ view, station: st })}`;
     const extraCards = [];
     if (heat) {
-      const d = heat.firstDelta;
-      extraCards.push(`<a class="q-card" href="${lq("heat")}"><span class="q">더위가 더 일찍 찾아올까?</span>${d.available ? `<span class="v ${d.delta < 0 ? "up" : ""}">${d.delta < 0 ? `${Math.abs(d.delta)}일 빨라짐` : d.delta > 0 ? `${d.delta}일 늦어짐` : "같음"}</span><small>첫 30℃ 이상 날 평균 ${d.baseline.from}~${d.baseline.to}년 ${posToMdC(d.baseline.mean)} → ${d.recent.from}~${d.recent.to}년 ${posToMdC(d.recent.mean)}</small>` : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`}<span class="go">생활 속 날씨에서 보기 ›</span></a>`);
+      const { main: d, sub } = qPick(heat.firstDeltaLong, heat.firstDelta);
+      const shift = (x) => (x.delta < 0 ? `${Math.abs(x.delta)}일 빨라짐` : x.delta > 0 ? `${x.delta}일 늦어짐` : "같음");
+      extraCards.push(`<a class="q-card" href="${lq("heat")}"><span class="q">더위가 더 일찍 찾아올까?</span>${d.available ? `<span class="v ${d.delta < 0 ? "up" : ""}">${shift(d)}</span><small>첫 30℃ 이상 날 평균 ${d.baseline.from}~${d.baseline.to}년 ${posToMdC(d.baseline.mean)} → ${d.recent.from}~${d.recent.to}년 ${posToMdC(d.recent.mean)}</small>${qSub(sub, sub ? shift(sub) : "")}` : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`}<span class="go">생활 속 날씨에서 보기 ›</span></a>`);
     }
-    if (wk && wk.diff != null) extraCards.push(`<a class="q-card" href="${lq("weekend")}"><span class="q">정말 주말마다 비가 올까?</span><span class="v">${signed(wk.diff, "%p")}</span><small>주말 ${wk.weekend.share}% · 평일 ${wk.weekday.share}% (${wk.fromYear}~${wk.toYear}년, 유효 관측일 중 강수일 비율)</small><span class="go">생활 속 날씨에서 보기 ›</span></a>`);
+    // 주말 비: 일자료의 가장 오랜 해(1970~)부터 센 값을 크게, 예전 기본(1990~)은 작은 회색 줄로(기간이 같으면 생략)
+    const wkAll = wkLong && wkLong.diff != null ? wkLong : wk;
+    const wkSub = wkAll === wkLong && wk && wk.diff != null && wk.fromYear !== wkLong.fromYear ? wk : null;
+    if (wkAll && wkAll.diff != null) extraCards.push(`<a class="q-card" href="${lq("weekend")}"><span class="q">정말 주말마다 비가 올까?</span><span class="v">${signed(wkAll.diff, "%p")}</span><small>주말 ${wkAll.weekend.share}% · 평일 ${wkAll.weekday.share}% (${wkAll.fromYear}~${wkAll.toYear}년, 유효 관측일 중 강수일 비율)</small>${wkSub ? `<small class="q-sub">${wkSub.fromYear}년 이후만 보면 ${signed(wkSub.diff, "%p")}</small>` : ""}<span class="go">생활 속 날씨에서 보기 ›</span></a>`);
     const top = recs?.lists?.find((l) => l.id === "max_high")?.items?.[0];
     if (top) extraCards.push(`<a class="q-card" href="#/stats/records?${new URLSearchParams({ view: "records", station: st })}"><span class="q">우리 동네 날씨 기록은?</span><span class="v up">${num(top.value, 1)}℃</span><small>보유 기간(${E(recs.from.slice(0, 4))}년~) 가장 높은 일최고기온 · ${ymdDot(top.date)}</small><span class="go">날씨 기록에서 보기 ›</span></a>`);
     host.innerHTML = r.cards.map(card).join("") + extraCards.join("") + `<a class="q-card" href="${regionHref}"><span class="q">다른 지역과 비교하면?</span><small>관측지점 2~4곳의 같은 시기 평균기온·강수량·강수일수와 1990년대 대비 변화를 나란히 봅니다.</small><span class="go">지역별 비교에서 보기 ›</span></a>`;
@@ -1152,16 +1170,14 @@
   function lifeCards(out, r) {
     const st = state.station;
     const card = (c) => {
-      const d = c.delta;
+      const { main: d, sub } = qPick(c.deltaLong, c.delta);
       const m = c.metricInfo;
       const href = `#/stats/yearly?${new URLSearchParams({ station: st, metric: c.metric, period: c.period, from: String(dailyFirstYear(st)), to: String(asOfYear()) })}`;
-      const val = d.available
-        ? `<span class="v ${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}</span><small>${E(c.periodLabel)} · ${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)}</small>`
-        : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`;
+      const val = qCardVal(c, d, sub, m, c.periodLabel);
       return `<a class="q-card" href="${href}"><span class="q">${E(c.q)}</span>${val}<span class="go">연도별 비교에서 보기 ›</span></a>`;
     };
     const more = LIFE_VIEWS.filter(([v]) => v !== "cards").map(([v, l, b]) => `<a class="q-card" href="${lifeHref(v)}"><span class="q">${E(l)}${b ? ` <span class="sx-badge${b === "추정" ? " est" : ""}">${E(b)}</span>` : ""}</span><small>${E({ heat: "매년 처음·마지막으로 최고기온 30℃ 이상이었던 날과 그 일수", streaks: "강수일·무강수일이 가장 오래 이어진 기록(결측일에서 끊음)", weekend: "주말과 평일의 '유효 관측일 중 강수일 비율'", outdoor: "직접 정한 기온·강수·바람·시간대 조건을 만족한 시각 비율(월별)", commute: "출근·퇴근 시간대 정시 관측 중 강수가 관측된 비율", day: "어린이날·생일 등 매년 같은 날의 기온·강수와 강수가 있었던 해의 비율", tropical: "정시 기온으로 센 열대야 추정치(공식 값 아님)" }[v])}</small><span class="go">보기 ›</span></a>`).join("");
-    out.innerHTML = `<h2 class="sx-q">${E(stName(st))} · 생활 속 질문${window.InfoTip.sub(`1990년대 → 최근 10년 · 자료 ${E(r.asOf)}까지`, `숫자는 1990~1999년 평균과 최근 완료된 10개 연도 평균의 차이(공식 일자료) · 자료 ${E(r.asOf)}까지`, { label: "기준" })}</h2>
+    out.innerHTML = `<h2 class="sx-q">${E(stName(st))} · 생활 속 질문${window.InfoTip.sub(`카드마다 가장 오랜 기준 연대 → 최근 10년 · 자료 ${E(r.asOf)}까지`, `숫자는 카드마다 자료가 온전한 해가 8개 이상인 가장 이른 10년(보통 1970년대) 평균과 최근 완료된 10개 연도 평균의 차이(공식 일자료) · 작은 회색 줄은 예전 기준인 1990년대 대비 · 자료 ${E(r.asOf)}까지`, { label: "기준" })}</h2>
       <div class="q-cards">${r.cards.map(card).join("")}</div>
       <h3 style="margin:18px 0 0;font-size:15px">더 자세한 생활 통계</h3><div class="q-cards">${more}</div>
       ${rulesList(DAILY_RULES(), ["눈 통계는 공식 일자료의 최심신적설·최심적설만 쓰고 적설을 더해 강설량을 만들지 않습니다(관측 방식 변화로 연도 간 비교에 한계가 있을 수 있음)."])}`;

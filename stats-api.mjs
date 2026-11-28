@@ -2,7 +2,7 @@
 // (auth.guard 가 관리자 전용으로 막는 경로는 /api/gaps·/api/jobs·/api/admin/* 뿐). 계산은 모두 stats-engine.mjs.
 import {
   StatsError, unknownStationMsg, parsePeriod, periodLabel, getMetric, metricInfo, METRIC_ORDER, SEASONS, WEEKS, RULES, BASELINE, RECENT,
-  yearlyCompare, overlay, regionYearly, regionPeriod, regionMonthly, REGION_PERIOD_METRICS, toCsv, deltaText, yearRows, decadeDelta, daysInMonth,
+  yearlyCompare, overlay, regionYearly, regionPeriod, regionMonthly, REGION_PERIOD_METRICS, toCsv, deltaText, yearRows, decadeDelta, decadeDeltaLong, daysInMonth,
   thresholdDates, streaks, RUN_KINDS, weekdayShare, sameDayHistory, records, RECORDS, parseOutdoor, outdoorShare, OUTDOOR_DEFAULT, parseHours,
   commuteShare, tropicalNights, LIFE_RULES, posToMd, isLeap, missingLabel, missingText, HOURLY_FROM,
 } from "./stats-engine.mjs";
@@ -232,13 +232,17 @@ export function createStatsApi({ statsData, statsHourly = null, dayRow = null, s
     const asOf = asOfFor([store]);
     if (!asOf || !store.n) throw new StatsError("이 지점에는 공식 일자료가 없습니다", 404);
     const asOfYear = +asOf.slice(0, 4);
+    const firstYear = Math.max(1900, Math.min(BASELINE.from, store.firstDate ? +store.firstDate.slice(0, 4) : BASELINE.from));
     const nowMonth = String(seoulMonth());
     const cards = (url.searchParams.get("set") === "life" ? LIFE_CARDS : CARDS).map((c0) => {
       const c = c0.period.includes("{m}") ? { ...c0, q: c0.q.replace("{m}", nowMonth), period: c0.period.replace("{m}", nowMonth) } : c0;
       const p = parsePeriod(c.period);
       const m = getMetric(c.metric);
-      const d = decadeDelta(m, yearRows(store, m, p, BASELINE.from, asOfYear, asOf));
-      return { ...c, periodLabel: periodLabel(p), metricInfo: metricInfo(c.metric), delta: d, text: deltaText(m, d) };
+      // delta = 예전 그대로(1990~1999 기준). deltaLong = 일자료 첫해부터 본 가장 오랜 기준 연대(온전한 해 8개 이상, 예: 1970년대) — 질문 화면이 이 값을 크게, delta 를 작게 보인다
+      const allRows = yearRows(store, m, p, firstYear, asOfYear, asOf);
+      const d = decadeDelta(m, allRows.filter((r) => r.year >= BASELINE.from));
+      const dl = decadeDeltaLong(m, allRows);
+      return { ...c, periodLabel: periodLabel(p), metricInfo: metricInfo(c.metric), delta: d, text: deltaText(m, d), deltaLong: dl, textLong: deltaText(m, dl) };
     });
     return json(res, { ok: true, station: { station_id: st.station_id, station_name: st.station_name }, asOf, source: SOURCE, dataVersion: statsData.version(), cards });
   }
