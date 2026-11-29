@@ -181,13 +181,16 @@ export function createStatsApi({ statsData, statsHourly = null, dayRow = null, s
           ...sts.flatMap((s) => [
             { key: `m${s.station_id}`, label: `${label.get(String(s.station_id))} 평균` },
             { key: `d${s.station_id}`, label: `${label.get(String(s.station_id))} 1990년대 대비` },
+            { key: `dl${s.station_id}`, label: `${label.get(String(s.station_id))} 가장 이른 연대 대비` },
           ]),
+          { key: "base", label: "가장 이른 기준 연대" },
         ],
         rows: r.metrics.map((x) => ({
           metric: x.metric.label,
           unit: x.metric.unit,
           years: x.commonYears.length,
-          ...Object.fromEntries(x.stations.flatMap((s) => [[`m${s.station_id}`, s.mean], [`d${s.station_id}`, s.delta.available ? s.delta.delta : ""]])),
+          ...Object.fromEntries(x.stations.flatMap((s) => [[`m${s.station_id}`, s.mean], [`d${s.station_id}`, s.delta.available ? s.delta.delta : ""], [`dl${s.station_id}`, s.deltaLong?.available ? s.deltaLong.delta : ""]])),
+          base: x.stations[0]?.deltaLong?.available ? x.stations[0].deltaLong.baseline.label : "",
         })),
       };
       meta = [`기간 ${r.period.label} · 지표마다 모든 지점에 자료가 온전한 공통 연도의 평균`, ...missLines(r.metrics.flatMap((x) => x.stations.flatMap((s) => (s.missing1 || []).map((y) => ({ ...y, station_id: s.station_id })))))];

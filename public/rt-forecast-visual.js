@@ -201,7 +201,7 @@
     const xs = []; for (const x of ds) { for (const v of [x.max, x.min, x.maxCmp?.[pi]?.mean, x.minCmp?.[pi]?.mean]) if (v != null) xs.push(v); }
     if (!xs.length) return `<section class="card"><h2>10일 예보</h2><p class="rt-ins">예보 자료가 없습니다</p></section>`;
     const lo = Math.floor(Math.min(...xs) - 1), hi = Math.ceil(Math.max(...xs) + 1), P = (v) => ((v - lo) / (hi - lo)) * 100;
-    const per = d.periods?.[pi];
+    const per = (d.dailyPeriods || d.periods)?.[pi]; // 예보 최고·최저 vs 평균은 일자료 기준(1970~)
     const rows = ds.map((x) => {
       const k = x.none ? null : wfKind(x);
       const bm = x.maxCmp?.[pi]?.mean, bn = x.minCmp?.[pi]?.mean;

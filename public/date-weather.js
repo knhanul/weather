@@ -26,7 +26,7 @@
   const st = { station: "108", cal: "solar", y: +today.slice(0, 4), m: +today.slice(5, 7), d: +today.slice(8, 10), leap: false, cmp: [], period: "recent10", to: THIS_YEAR - 1, from: THIS_YEAR - 10, hm: "ta", ym: "max", hk: "ta", alias: "", all: false, ev: "", evFrom: 1994 };
   // 수능일과 학력고사일은 같은 개념(대입 시험일)이라 '수능일(학력고사)' 한 계열로 이어 본다(1981~). 예전 주소의 ev=csat·ev=hakryeok 도 이 화면으로 연다.
   const EV_KINDS = [["suneung", "수능일(학력고사)"], ["holiday", "명절·기념일"], ["custom", "직접 추가"]];
-  const EV_DEFAULT_FROM = { suneung: 1981, holiday: 1990, custom: 1990 }; // 학력고사 첫 시행(1981-11-24)부터 · 명절은 1990
+  const EV_DEFAULT_FROM = { suneung: 1981, holiday: 1970, custom: 1990 }; // 학력고사 첫 시행(1981-11-24)부터 · 명절은 일자료 첫해(1970)부터
   const EV_ALIAS = { csat: "suneung", hakryeok: "suneung" };
   const evNormKind = (k) => EV_ALIAS[k] || k;
   // 명절·직접 추가는 서로 다른 날(설날 vs 추석)을 한 그래프에 섞으면 뜻이 없으므로 이름이 비면 대표 하나로 연다(설날).
@@ -100,7 +100,7 @@
     const evK = evNormKind(evK0);
     const evLab = evK === evK0 ? evL.join("|").trim().slice(0, 60) : "";
     st.ev = EV_KINDS.some(([k]) => k === evK) ? (evLab || EV_DEFAULT_NAME[evK] ? `${evK}|${evLab || EV_DEFAULT_NAME[evK]}` : evK) : "";
-    // 기간 시작: 주소 값 → 그 종류의 기본(수능 1994·학력고사 1981·명절 1990) → 1990. 특정일 모드가 아니면 건드리지 않는다.
+    // 기간 시작: 주소 값 → 그 종류의 기본(수능일(학력고사) 1981·명절 1970) → 1990. 특정일 모드가 아니면 건드리지 않는다.
     if (st.ev) st.evFrom = n("evfrom", 1900, 2050) ?? EV_DEFAULT_FROM[st.ev.split("|")[0]] ?? 1990;
     if (st.evFrom > THIS_YEAR) st.evFrom = THIS_YEAR;
     const saved = (() => { try { return localStorage.getItem(aliasKey()) || ""; } catch { return ""; } })();
@@ -410,7 +410,7 @@
     return q;
   };
   const goEv = (ev) => { st.ev = ev; go(); };
-  // 종류가 바뀌면 기간 시작을 그 종류의 기본값으로(수능 1994 · 학력고사 1981 · 명절 1990). 같은 종류 안에서만 사용자가 고른 값을 지킨다.
+  // 종류가 바뀌면 기간 시작을 그 종류의 기본값으로(수능일(학력고사) 1981 · 명절 1970). 같은 종류 안에서만 사용자가 고른 값을 지킨다.
   function switchEvKind(k) {
     const cur = st.ev.split("|")[0];
     if (k !== cur) st.evFrom = EV_DEFAULT_FROM[k] ?? 1990;

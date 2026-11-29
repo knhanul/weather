@@ -463,6 +463,10 @@
     return { main, sub };
   }
   const qSub = (sub, text) => (sub ? `<small class="q-sub">${sub.baseline.from}년대 대비 ${text}</small>` : "");
+  // 지역별 비교: 고른 연도 범위 안에서 모든 지점에 온전한 공통 연도가 8개 이상인 가장 이른 연대(보통 1970년대)를 크게(deltaLong), 1990년대 대비(delta)는 회색 작은 줄
+  const rPick = (s) => qPick(s.deltaLong, s.delta);
+  const rBaseLabel = (stations) => { const x = stations.map((s) => rPick(s).main).find((d) => d && d.available); return x ? x.baseline.label : "1990년대"; };
+  const rBaseSub = (stations) => (stations.some((s) => rPick(s).sub) ? " · 작은 회색 줄: 1990년대 대비" : "");
   function qCardVal(c, d, sub, m, label) {
     return d.available
       ? `<span class="v ${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}</span><small>${E(label)} · ${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)}</small>${qSub(sub, signed(sub?.delta, m.unit))}`
@@ -843,9 +847,10 @@
       const c = best(t, (s) => s.mean, "min");
       key.push(`<div><span>가장 따뜻한 곳(평균기온)</span><b>${E(h.ids.map(stShort).join(", "))}</b><small>${num(h.v, 1)}℃ · ${yearsText(t.commonYears)} 평균</small></div>`);
       key.push(`<div><span>가장 서늘한 곳(평균기온)</span><b>${E(c.ids.map(stShort).join(", "))}</b><small>${num(c.v, 1)}℃</small></div>`);
-      const dd = best({ stations: t.stations }, (s) => (s.delta.available ? s.delta.delta : null), "max");
-      if (dd) key.push(`<div><span>1990년대보다 가장 많이 오른 곳</span><b>${E(dd.ids.map(stShort).join(", "))}</b><small>평균기온 ${signed(dd.v, "℃")} (공통 연도 기준)</small></div>`);
-      else key.push(`<div><span>1990년대 대비 변화</span><b style="font-size:14px">비교하지 않음</b><small>${E(t.stations[0].delta.reason || "자료 부족")}</small></div>`);
+      const dd = best({ stations: t.stations }, (s) => { const d = rPick(s).main; return d && d.available ? d.delta : null; }, "max");
+      const bl = rBaseLabel(t.stations);
+      if (dd) key.push(`<div><span>${E(bl)}보다 가장 많이 오른 곳</span><b>${E(dd.ids.map(stShort).join(", "))}</b><small>평균기온 ${signed(dd.v, "℃")} (공통 연도 기준)${rBaseSub(t.stations) ? ` · ${E(t.stations.map((s) => rPick(s).sub).find(Boolean).baseline.label)} 대비 ${t.stations.map((s) => { const sb = rPick(s).sub; return sb ? `${E(stShort(s.station_id))} ${signed(sb.delta, "℃")}` : ""; }).filter(Boolean).join(" · ")}` : ""}</small></div>`);
+      else key.push(`<div><span>${E(bl)} 대비 변화</span><b style="font-size:14px">비교하지 않음</b><small>${E((rPick(t.stations[0]).main || t.stations[0].delta).reason || "자료 부족")}</small></div>`);
     }
     if (rain && rain.commonYears.length) {
       const w = best(rain, (s) => s.mean, "max");
@@ -859,18 +864,19 @@
         if (!x.commonYears.length || !vals.length) return `<div><p class="sx-bar-h">${E(m.label)} <small>공통 연도가 없어 비교하지 않음</small></p></div>`;
         const lo = Math.min(0, ...vals);
         const hi = Math.max(...vals, lo + 1e-9);
-        return `<div><p class="sx-bar-h">${E(m.label)} (${E(m.unit)}) <small>${yearsText(x.commonYears)} 평균 · 오른쪽: 1990년대 대비</small></p>${ids
+        return `<div><p class="sx-bar-h">${E(m.label)} (${E(m.unit)}) <small>${yearsText(x.commonYears)} 평균 · 오른쪽: ${E(rBaseLabel(x.stations))} 대비${rBaseSub(x.stations)}</small></p>${ids
           .map((id) => {
             const s = byId(x, id);
             const w = s.mean == null ? 0 : ((s.mean - lo) / (hi - lo)) * 100;
-            const dl = s.delta.available ? `<span class="d ${s.delta.delta > 0 ? "up" : s.delta.delta < 0 ? "down" : ""}">${signed(s.delta.delta, m.unit)}</span>` : `<span class="d" title="${E(s.delta.reason || "")}">변화 비교 안 함</span>`;
+            const { main: dm, sub: dsub } = rPick(s);
+            const dl = dm && dm.available ? `<span class="d ${dm.delta > 0 ? "up" : dm.delta < 0 ? "down" : ""}">${signed(dm.delta, m.unit)}${dsub ? `<small class="q-sub">${dsub.baseline.from}년대 대비 ${signed(dsub.delta, m.unit)}</small>` : ""}</span>` : `<span class="d" title="${E((dm || s.delta).reason || "")}">변화 비교 안 함</span>`;
             return `<div class="sx-bar-row"><span>${E(stShort(id))}</span><span class="sx-bar-track"><i style="width:${Math.max(1, w).toFixed(1)}%;background:${colorOf(r, id)}"></i></span><b>${fv(s.mean, m)}</b>${dl}</div>`;
           })
           .join("")}</div>`;
       })
       .join("");
     out.innerHTML = `
-      <h2 class="sx-q">${E(q)}${window.InfoTip.sub(`${E(r.fromYear)}~${E(r.toYear)}년 · 공통 연도 평균`, `${E(r.fromYear)}~${E(r.toYear)}년 · 지표마다 모든 지점에 자료가 온전한 공통 연도의 평균 — 각 지점이 원래 얼마나 덥고 추운지(평균)와 1990년대 대비 변화를 따로 봅니다.`, { label: "기준" })}</h2>
+      <h2 class="sx-q">${E(q)}${window.InfoTip.sub(`${E(r.fromYear)}~${E(r.toYear)}년 · 공통 연도 평균`, `${E(r.fromYear)}~${E(r.toYear)}년 · 지표마다 모든 지점에 자료가 온전한 공통 연도의 평균 — 각 지점이 원래 얼마나 덥고 추운지(평균)와 변화(고른 연도 범위에서 공통 연도가 8개 이상인 가장 이른 연대 → 최근 10년, 보통 1970년대 대비)를 따로 봅니다. 작은 회색 줄은 예전 기준인 1990년대 대비입니다.`, { label: "기준" })}</h2>
       <div class="sx-key">${key.join("")}</div>
       <div class="sx-bars" role="img" aria-label="${E(q)} 지점별 막대">${blocks}${window.ChartFull ? window.ChartFull.button() : ""}</div>
       ${regionFoot(r, url, null)}`;
@@ -880,7 +886,7 @@
       window.ChartFull.register(bars, {
         hostClass: "cf-html",
         title: () => q,
-        sub: () => `${r.fromYear}~${r.toYear}년 · 공통 연도 평균 · 오른쪽: 1990년대 대비`,
+        sub: () => `${r.fromYear}~${r.toYear}년 · 공통 연도 평균 · 오른쪽: ${rBaseLabel(r.metrics[0]?.stations || [])} 대비`,
         legend: () => null,
         source: () => "자료: 기상청 ASOS 공식 일자료 · 시간대 Asia/Seoul",
         render: (el) => {
@@ -930,8 +936,8 @@
     const shade = rows0.map((x, i) => ({ i, x })).filter(({ x }) => !x.common && x.status !== "nodate").map(({ i }) => ({ i, label: "" }));
     const key = r.stations
       .map((s) => {
-        const d = s.delta;
-        return `<div><span style="color:${colorOf(r, s.station_id)}">● ${E(stShort(s.station_id))}</span><b>${fv(s.mean, m)}</b><small>공통 ${s.years}개 연도 평균 · 1990년대 대비 ${d.available ? signed(d.delta, m.unit) : "비교 안 함"}</small></div>`;
+        const { main: d, sub: dsub } = rPick(s);
+        return `<div><span style="color:${colorOf(r, s.station_id)}">● ${E(stShort(s.station_id))}</span><b>${fv(s.mean, m)}</b><small>공통 ${s.years}개 연도 평균 · ${E(d ? d.baseline.label : "1990년대")} 대비 ${d && d.available ? signed(d.delta, m.unit) : "비교 안 함"}</small>${dsub ? `<small class="q-sub">${dsub.baseline.from}년대 대비 ${signed(dsub.delta, m.unit)}</small>` : ""}</div>`;
       })
       .join("");
     const has = r.commonYears.length > 0;

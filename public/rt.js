@@ -6,7 +6,7 @@
   const v1 = (v, u = "℃") => (v == null ? "–" : `${v}${u}`);
   const COLORS = { obs: "#0d1b3d", fcst: "#026ef8", all: "#8a4b00", r10: "#0e7a3e", r5: "#c0262d" };
   // ---------------------------------------------------------------- 공통: 기준 선택
-  const BASIS = [["cmp", "전체 비교"], ["all", "1990년 이후"], ["r10", "최근 10년"], ["r5", "최근 5년"]];
+  const BASIS = [["cmp", "전체 비교"], ["all", "전체 기간"], ["r10", "최근 10년"], ["r5", "최근 5년"]];
   const NWBasis = {
     get() {
       const u = new URLSearchParams(location.hash.split("?")[1] || "").get("basis");
@@ -139,7 +139,7 @@
     bindChart();
     if (H) H.fill(d);
   }
-  const idOf = (label) => (/1990|이후/.test(label) ? "all" : /10년/.test(label) ? "r10" : "r5");
+  const idOf = (label) => (/19[79]0|이후|전체/.test(label) ? "all" : /10년/.test(label) ? "r10" : "r5");
   function distCard(d, ids) {
     const ta = d.current.compare?.ta;
     if (!ta) return "";

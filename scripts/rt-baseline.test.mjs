@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { basePeriods, hourlyCompare, dailyCompare, windowFor, centerDn, kst, diffWord } from "../rt-baseline.mjs";
+import { basePeriods, dailyPeriods, dailyFromYear, DAILY_BASELINE_ALGO, BASELINE_ALGO, dailyReference, hourlyCompare, dailyCompare, windowFor, centerDn, kst, diffWord } from "../rt-baseline.mjs";
 import { createHourlyStore, addHourlyRows, buildDailyStore, ymdToDn, dnToYmd } from "../stats-engine.mjs";
 
 test("기준기간: 2026 → 1990~2025, 2016~2025, 2021~2025; 새해에 자동 이동", () => {
@@ -138,4 +138,41 @@ test("누적(올해 1/1~끝난 날) vs 같은 누적 기간, 1일 결측 허용�
   assert.deepEqual(r.periods[1].missingYears, [2018]);
   assert.equal(firstHotDay(st, 2024, "03-31").date, "2024-03-10");
   assert.equal(firstHotDay(st, 2024, "03-05").date, null); // 같은 날짜까지만 봄
+});
+
+// 일자료 기반 통계 = 1970년부터, 시간자료 기반 = 1990년부터 (지점 자료가 충분할 때만, 아니면 늦춰서 라벨에 실제 시작 해)
+function dailyRows(from, to, { skipYears = [], sparseBefore = null } = {}) {
+  const rows = [];
+  for (let y = from; y <= to; y++) {
+    if (skipYears.includes(y)) continue;
+    for (let m = 1; m <= 12; m++) for (let d = 1; d <= 28; d++) {
+      if (sparseBefore && y < sparseBefore && d > 3) continue; // 듬성듬성
+      rows.push({ observation_date: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`, max_temperature: 20 + (y - 2000) / 10, min_temperature: 10, avg_temperature: 15 });
+    }
+  }
+  return rows;
+}
+test("일자료 기준 기간: 1970년 자료가 충분하면 all = 1970~(시간자료 basePeriods 는 1990 그대로)", () => {
+  const st = buildDailyStore("1", dailyRows(1970, 2026));
+  assert.equal(dailyFromYear(st, "2026-11-29"), 1970);
+  const p = dailyPeriods("2026-11-29", st);
+  assert.deepEqual(p.map((x) => [x.id, x.from, x.to]), [["all", 1970, 2025], ["r10", 2016, 2025], ["r5", 2021, 2025]]);
+  assert.equal(p[0].label, "1970년 이후 평균");
+  assert.equal(basePeriods("2026-11-29")[0].from, 1990);
+  assert.equal(basePeriods("2026-11-29")[0].label, "1990년 이후 평균");
+  const r = dailyReference(st, "2026-11-29", "max");
+  assert.equal(r[0].from, 1970);
+  assert.equal(r[0].label, "1970년 이후 평균");
+  assert.equal(r[0].validYears, 56);
+  assert.notEqual(DAILY_BASELINE_ALGO, BASELINE_ALGO); // 저장본(DB) 판이 달라 옛 1990판 일자료 분포를 읽지 않는다
+});
+test("일자료 기준 기간: 자료가 늦게 시작하거나 듬성듬성하면 충분한 해부터(라벨에 실제 시작 해)", () => {
+  const late = buildDailyStore("1", dailyRows(1985, 2026));
+  assert.equal(dailyFromYear(late, "2026-11-29"), 1985);
+  const sparse = buildDailyStore("1", dailyRows(1970, 2026, { sparseBefore: 1990 }));
+  assert.equal(dailyFromYear(sparse, "2026-11-29"), 1990);
+  assert.equal(dailyPeriods("2026-11-29", sparse)[0].label, "1990년 이후 평균");
+  const none = buildDailyStore("1", dailyRows(2015, 2026));
+  assert.equal(dailyFromYear(none, "2026-11-29"), 2015); // 10년 미만이면 1990 으로 올릴 이유가 없고 자료 첫 해
+  assert.equal(dailyFromYear(null, "2026-11-29"), 1970);
 });

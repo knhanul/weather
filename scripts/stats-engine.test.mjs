@@ -310,6 +310,21 @@ test("지역 비교는 공통 연도만 쓰고 지점마다 같은 분모", () =
   assert.equal(p.metrics[0].stations[0].years, p.metrics[0].stations[1].years);
 });
 
+test("지역 비교 변화량: 선택 범위 안 가장 이른 연대(1970년대)를 큰 숫자로, 1990년대 대비는 그대로(deltaLong)", () => {
+  const warm = (d) => flat({ avg_temperature: 10 + (+d.slice(0, 4) - 1970) / 10 })(d);
+  const a = buildDailyStore("A", rowsFor("1970-01-01", "2025-12-31", warm));
+  const b = buildDailyStore("B", rowsFor("1970-01-01", "2025-12-31", warm));
+  const ann = parsePeriod("year");
+  const long = regionYearly([a, b], "avg_temp", ann, { fromYear: 1970, toYear: 2025, asOf: "2025-12-31" });
+  const sl = long.stations[0];
+  assert.ok(sl.delta && sl.deltaLong);
+  assert.match(String(sl.deltaLong.baseline?.label ?? sl.deltaLong.baselineLabel ?? JSON.stringify(sl.deltaLong)), /1970/);
+  assert.ok(sl.deltaLong.delta > sl.delta.delta); // 1970년대보다 1990년대가 더 따뜻 → 1970년대 대비 변화가 더 큼
+  // 범위를 1990년부터로 좁히면 가장 이른 연대 = 1990년대, 두 값이 같다
+  const short = regionYearly([a, b], "avg_temp", ann, { fromYear: 1990, toYear: 2025, asOf: "2025-12-31" });
+  assert.equal(short.stations[0].deltaLong.delta, short.stations[0].delta.delta);
+});
+
 // ---------------------------------------------------------------- API: 그래프 값 = 표 = CSV
 function fakeRes() {
   return {

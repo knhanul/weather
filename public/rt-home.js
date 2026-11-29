@@ -276,7 +276,7 @@
     const badge = `<span class="rt-badge ${s.kind === "관측" ? "ok" : "fc"}">${esc(s.kind)}</span> `;
     const m = /^ytd-(\w+)$/.exec(s.key || "");
     // 이야기는 선택한 기준을 따름(4단계). 기준이 정해진 카드만 짧은 이유를 붙임
-    const fixed = s.basisFixed ? ` <small class="rh-bfix">(${esc(s.basisFixed)})</small>` : lastStories?.basisId && s.basisId && s.basisId !== lastStories.basisId ? ` <small class="rh-bfix">(${esc({ all: "1990년 이후", r10: "최근 10년", r5: "최근 5년" }[s.basisId] || s.basisId)} 기준)</small>` : "";
+    const fixed = s.basisFixed ? ` <small class="rh-bfix">(${esc(s.basisFixed)})</small>` : lastStories?.basisId && s.basisId && s.basisId !== lastStories.basisId ? ` <small class="rh-bfix">(${esc({ all: "전체 기간", r10: "최근 10년", r5: "최근 5년" }[s.basisId] || s.basisId)} 기준)</small>` : "";
     if (!m) return badge + esc(s.title) + fixed;
     const y = await get(`/api/rt/ytd?station=${st}`).catch(() => null);
     const it = y?.items?.find((x) => x.id === m[1]);

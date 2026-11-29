@@ -24,7 +24,7 @@ import { render as renderTpl, warmWord, describeDifference, fnv1a32 } from "./rt
 import { seasonEvent, forecastCrossing, seasonChart, seasonHome, seasonCands, SEASON_IDS } from "./rt-season.mjs";
 import { regionFacts, regionCands } from "./rt-region.mjs";
 import { bigChanges } from "./rt-changes.mjs";
-import { hourlyReference, dailyReference, evaluateRefs, BASELINE_ALGO } from "./rt-baseline.mjs";
+import { hourlyReference, dailyReference, evaluateRefs, BASELINE_ALGO, DAILY_BASELINE_ALGO, dailyPeriods } from "./rt-baseline.mjs";
 import { createDbHistory, SNAPSHOT_SCHEMA } from "./rt-snapshot-db.mjs";
 import { createPrecomputeQueue, createHourTicker } from "./rt-precompute.mjs";
 import { nextHourMs, sourcesOf, freshInputs, invalidReason, decorate } from "./rt-snapshot-serve.mjs";
@@ -73,6 +73,8 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
   //   결과는 4단계 hourlyCompare/dailyCompare 와 같다(scripts/rt-stage5.test.mjs·rt-baseline-equiv.mjs). 기준은 끝난 해(Y−1년까지)만 쓰므로
   //   올해 자료가 들어와도 바뀌지 않고, 끝난 해 자료가 다시 저장될 때만(지점별 data_rev) 새로 만든다.
   //   메모리 → DB(wx_baseline_snapshot) → 시간·일자료로 만들기 순. 그래서 서버를 막 시작해 시간자료를 읽기 전에도 히어로 비교가 된다.
+  // 저장본 판: 시간(H)은 1990부터, 일(D)은 1970부터라 판 이름이 다르다(옛 1990판 일자료 저장본을 읽지 않음)
+  const algoOf = (kind) => (kind === "D" ? DAILY_BASELINE_ALGO : BASELINE_ALGO);
   const refMem = new Map(); const REF_MAX = 2400;
   const memGet = (k) => { const v = refMem.get(k); if (v !== undefined) { refMem.delete(k); refMem.set(k, v); } return v; };
   const memSet = (k, v) => { refMem.set(k, v); while (refMem.size > REF_MAX) refMem.delete(refMem.keys().next().value); return v; };
@@ -104,7 +106,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     for (const d of ymds) for (const f of fields) { const k = refKey(kind, sid, d, f); const m = memGet(k); if (!m || (kind === "H" && Object.keys(m).length < 24)) need.push([d, f]); }
     if (!need.length) return 0;
     let rows = [];
-    try { rows = await snap.getBaselines(sid, kind, [...new Set(need.map((x) => x[0]))], [...new Set(need.map((x) => x[1]))], BASELINE_ALGO); } catch (e) { log(`rt baseline read failed ${e?.code || e?.message}`); return 0; }
+    try { rows = await snap.getBaselines(sid, kind, [...new Set(need.map((x) => x[0]))], [...new Set(need.map((x) => x[1]))], algoOf(kind)); } catch (e) { log(`rt baseline read failed ${e?.code || e?.message}`); return 0; }
     let n = 0;
     for (const r of rows) {
       if (r.dataRev !== drev(kind, sid)) continue;
@@ -129,7 +131,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
       if (savedRefs.has(k)) continue;
       out.D.push({ k, ymd: d, metric: f, dataRev: drev("D", sid), cutoff: `${+d.slice(0, 4) - 1}-12-31`, payload: JSON.stringify(dayRefs(store, sid, d, f)) });
     }
-    for (const kind of ["H", "D"]) if (out[kind].length) { await snap.putBaselines(sid, kind, out[kind], BASELINE_ALGO); for (const x of out[kind]) savedRefs.add(x.k); }
+    for (const kind of ["H", "D"]) if (out[kind].length) { await snap.putBaselines(sid, kind, out[kind], algoOf(kind)); for (const x of out[kind]) savedRefs.add(x.k); }
     return out.H.length + out.D.length;
   }
   const brief = (list) => list.map((b) => ({ id: b.id, label: b.label, range: `${b.from}~${b.to}`, mean: b.mean, diff: b.diff, status: b.status, statusText: b.statusText, validYears: b.validYears, yearsInPeriod: b.yearsInPeriod, samples: b.samples, missingYears: b.missingYears, percentile: b.percentile ?? null, rankHigh: b.rankHigh ?? null, rankLow: b.rankLow ?? null, p10: b.p10 ?? null, p90: b.p90 ?? null, outside: b.outside ?? null, max: b.max ?? null, min: b.min ?? null, newHigh: b.newHigh ?? null, newLow: b.newLow ?? null, sd: b.sd ?? null, z: b.z ?? null, rankNote: b.rankNote ?? null }));
@@ -137,7 +139,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
   const method = {
     windowDays: WINDOW_DAYS,
     rule: `같은 월일 ±${WINDOW_DAYS}일(15일), 같은 정시. 해마다 평균을 먼저 낸 뒤 해끼리 같은 무게로 평균. 해 안의 유효값이 ${MIN_IN_YEAR_SHARE * 100}% 미만인 해는 빼고, 유효한 해가 기준 연도 수의 ${MIN_YEAR_SHARE * 100}% 미만이면 '비교 데이터 부족'. 백분위·순위는 유효한 해의 표본 ${MIN_SAMPLES_RANK}개 이상일 때만.`,
-    note: "'1990년 이후 평균'은 이날이 ASOS 관측으로 직접 계산한 값이며 기상청 공식 기후평년값(30년 평년)이 아닙니다.",
+    note: "'N년 이후 평균'(시간자료 1990년~, 일자료 1970년~)은 이날이 ASOS 관측으로 직접 계산한 값이며 기상청 공식 기후평년값(30년 평년)이 아닙니다.",
   };
 
   // GET /api/rt/baseline?station=&date=YYYY-MM-DD&hour=0~23&field=ta|hm|rn|ws  또는 &daily=max|min|avg|rain  [&value=]
@@ -322,7 +324,8 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
       }
       week.push({ date: d, max, min, source: src, base, maxCmp: cmpDay(d, "max", max ?? NaN), minCmp: cmpDay(d, "min", min ?? NaN) });
     }
-    const anom = out.periods.map((p, idx) => {
+    out.dailyPeriods = dailyPeriods(k.ymd, store); // 예보 최고·최저(maxCmp·minCmp)·이번 주 편차는 일자료 기준(1970~) — 시간 기준 periods 와 구분
+    const anom = out.dailyPeriods.map((p, idx) => {
       const ds = [];
       for (const w of week) for (const [v, c] of [[w.max, w.maxCmp[idx]], [w.min, w.minCmp[idx]]]) if (v != null && c.mean != null) ds.push(v - c.mean);
       return { id: p.id, label: p.label, range: p.range, diff: ds.length ? Math.round((ds.reduce((a, b) => a + b, 0) / ds.length) * 10) / 10 : null, values: ds.length };
@@ -469,7 +472,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     const wk = [sat, addDays(sat, 1)].map((d) => f.days?.find((x) => x.date === d)).filter(Boolean);
     const wkMax = wk.filter((x) => x.max != null);
     if (wkMax.length === 2) {
-      const periods = t.periods.map((p, i) => { const m = wkMax.map((x) => x.maxCmp[i].mean); return { id: p.id, label: p.label, range: p.range, mean: m.every((x) => x != null) ? avgOf(m) : null }; });
+      const periods = (f.dailyPeriods || dailyPeriods(k.ymd)).map((p, i) => { const m = wkMax.map((x) => x.maxCmp[i].mean); return { id: p.id, label: p.label, range: p.range, mean: m.every((x) => x != null) ? avgOf(m) : null }; });
       const v = avgOf(wkMax.map((x) => x.max));
       for (const p of periods) p.diff = p.mean == null ? null : Math.round((v - p.mean) * 10) / 10;
       const d0 = periods[0].diff;
@@ -507,7 +510,8 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     const st = await stationParam(url);
     const id = String(st.station_id);
     const [t, f] = await Promise.all([todayOf(id), forecastOf(id)]);
-    const out = { ok: true, station: { id, name: st.station_name }, now: t.now, periods: t.periods };
+    // periods = 시간자료 기준(1990~, 지금 순위·1시간 강수), dailyPeriods = 일자료 기준(1970~, 예보 최고·최저와 기록)
+    const out = { ok: true, station: { id, name: st.station_name }, now: t.now, periods: t.periods, dailyPeriods: f.dailyPeriods || dailyPeriods(kst(now()).ymd) };
     const c = t.current;
     out.now_rank = c?.values && c.freshness?.state === "fresh" ? { kind: "실황(확정 아님 — 정시 실황)", time: c.time, value: c.values.ta, periods: c.compare.ta.map((p) => ({ id: p.id, label: p.label, range: p.range, rankHigh: p.rankHigh, rankLow: p.rankLow, samples: p.samples, percentile: p.percentile, max: p.max, min: p.min })) } : null;
     out.rain1h = c?.values && c.compare?.rn ? { value: c.values.rn1, time: c.time, periods: c.compare.rn.map((p) => ({ id: p.id, label: p.label, range: p.range, max: p.max, samples: p.samples })) } : null;
@@ -604,7 +608,8 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
   let history = memHistory;
   const pubOut = new Map(); // 사전 계산: 지점|기준 → 게시할 이력(스냅샷 저장과 같은 트랜잭션에서 기록)
   const BASIS_IDX = { all: 0, r10: 1, r5: 2 };
-  const BASIS_NAME = { all: "1990년 이후", r10: "최근 10년", r5: "최근 5년" };
+  // all = 보유 자료 전체: 일자료로 만드는 비교는 1970년부터, 시간자료로 만드는 비교는 1990년부터(각 비교의 periods.label 에 실제 시작 해가 나옴)
+  const BASIS_NAME = { all: "전체 기간", r10: "최근 10년", r5: "최근 5년" };
   async function storiesRt(id, basis = "all", opts = {}) {
     if (!(basis in BASIS_IDX)) basis = "all";
     const bi = BASIS_IDX[basis];

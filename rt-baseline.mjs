@@ -21,6 +21,39 @@ export const MIN_YEAR_SHARE = SAMPLE_RULES.minYearShare; // 0.8
 export const MIN_IN_YEAR_SHARE = SAMPLE_RULES.minInYearShare; // 0.5
 export const MIN_SAMPLES_RANK = SAMPLE_RULES.minSamplesRank; // 60
 export const DATA_FROM_YEAR = +HOURLY_FROM.slice(0, 4);
+// 공식 일자료(ASOS 일자료)는 1970년부터 있다(8개 지점). 일자료로만 만드는 통계(일 최고·최저, 누적, 계절 사건, 예보 최고·최저 vs 평균·기록)는
+// 이 해부터 '전체(all)' 기준을 센다. 시간자료(정시 기온·습도·강수·풍속, 밤 최저 같은 시각 단위)는 DATA_FROM_YEAR(1990)부터라 그대로다.
+export const DAILY_FROM_YEAR = 1970;
+// 일자료 기반 통계의 '전체(all)' 시작 해: 1970년부터 — 단, 그 지점의 일자료가 1970년에 아직 없거나 듬성듬성하면
+//   '해마다 일자료가 충분한(그 해 90% 이상) 해'가 구간의 90% 이상이 되는 가장 이른 해로 늦춘다(없으면 시간자료 시작 해 1990). 라벨에 실제 시작 해가 나온다.
+const fromCache = new WeakMap();
+export function dailyFromYear(store, refYmd) {
+  const Y = +String(refYmd).slice(0, 4), to = Y - 1;
+  if (!store || !store.n || !store.present || !Number.isFinite(store.base)) return DAILY_FROM_YEAR;
+  let m = fromCache.get(store);
+  if (!m) { m = new Map(); fromCache.set(store, m); }
+  if (m.has(to)) return m.get(to);
+  const first = Math.max(DAILY_FROM_YEAR, +dnToYmd(store.base).slice(0, 4));
+  const good = [];
+  for (let y = first; y <= to; y++) {
+    const a = ymdToDn(`${y}-01-01`), b = ymdToDn(`${y}-12-31`);
+    let c = 0;
+    for (let d = a; d <= b; d++) { const i = d - store.base; if (i >= 0 && i < store.n && store.present[i]) c++; }
+    good.push(c >= 0.9 * (b - a + 1));
+  }
+  let ans = null, after = 0;
+  // y0 를 뒤에서 앞으로 보며 접미 합을 쌓는다
+  const ok = new Array(good.length).fill(false);
+  for (let j = good.length - 1; j >= 0; j--) { if (good[j]) after++; const len = good.length - j; ok[j] = len >= 10 && after >= 0.9 * len && good[j]; }
+  for (let j = 0; j < ok.length; j++) if (ok[j]) { ans = first + j; break; }
+  if (ans == null) ans = Math.max(first, DATA_FROM_YEAR);
+  m.set(to, ans);
+  return ans;
+}
+// 일자료 기반 통계의 기준 기간 3개(id·구조는 basePeriods 와 같고 'all' 만 일자료 시작 해부터)
+export const dailyPeriods = (refYmd, store = null) => basePeriods(refYmd, { dataFrom: dailyFromYear(store, refYmd) });
+// 일자료 참조 분포는 저장본(DB)에서 1990판과 섞이지 않게 별도 판 이름을 쓴다(저장 id 에 algo 가 들어감)
+export const DAILY_BASELINE_ALGO = `ref1-d${DAILY_FROM_YEAR}`;
 
 const KST_MS = 9 * 3600000;
 const pad = (n) => String(n).padStart(2, "0");
@@ -173,7 +206,7 @@ export function hourlyReference(hs, ymd, hour, field, { periods = basePeriods(ym
   const digits = HOURLY_FIELDS[field]?.digits ?? 1;
   return periods.map((p) => buildReferenceDistribution(p, collect(p, md, get, 1, w), digits));
 }
-export function dailyReference(store, ymd, field, { periods = basePeriods(ymd), w = WINDOW_DAYS } = {}) {
+export function dailyReference(store, ymd, field, { periods = dailyPeriods(ymd, store), w = WINDOW_DAYS } = {}) {
   const md = ymd.slice(5, 10);
   const get = (dn) => { const i = dn - store.base; return [i >= 0 && i < store.n && store.present[i] ? store[field][i] : NaN]; };
   return periods.map((p) => buildReferenceDistribution(p, collect(p, md, get, 1, w), 1));
@@ -256,7 +289,7 @@ export function cumulativeYear(store, y, md, field) {
 export function ytdCompare(store, asOfYmd, field) {
   const Y = +asOfYmd.slice(0, 4), md = asOfYmd.slice(5, 10);
   const cur = cumulativeYear(store, Y, md, field);
-  const periods = basePeriods(asOfYmd).map((p) => {
+  const periods = dailyPeriods(asOfYmd, store).map((p) => {
     const rows = [];
     for (let y = p.from; y <= p.to; y++) rows.push(cumulativeYear(store, y, md, field));
     const good = rows.filter((r) => r.ok);
@@ -307,7 +340,7 @@ export function outdoorWindow(hs, ymd, hour, cond, { periods = basePeriods(ymd),
 //   평균 날짜 = 발생한 시즌(k개)의 연중 일차 평균. k < 4 이면 평균을 내지 않음. 발생하지 않은 시즌은 n 에만 셈('n개 시즌 중 k개 발생').
 export const SEASON_MIN_OCCUR = 4;
 export function firstHotSeasons(store, refYmd, th = 30) {
-  return basePeriods(refYmd).map((p) => {
+  return dailyPeriods(refYmd, store).map((p) => {
     const rows = [];
     for (let y = p.from; y <= p.to; y++) {
       const r = firstHotDay(store, y, "12-31", th);

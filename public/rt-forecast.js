@@ -129,7 +129,7 @@
       if (x.none) return `<li><b>${esc(dlab(x.date))}</b> <span class="rt-ins">예보 없음</span></li>`;
       const df = (cmp) => ids.map((id) => { const c = cmp[pi(id)]; return c.diff == null ? "" : `<span class="${cls(c.diff)}">${sg(c.diff)}</span>`; }).join(" ");
       return `<li${x.offset === 0 ? ' class="today"' : ""}><div class="r1"><b>${esc(dlab(x.date))}</b><span>${esc(x.wf || x.sky || "")}${x.pop != null ? ` · ${x.pop}%` : ""}</span></div><div class="r2"><span>최고 <b>${x.max ?? "–"}</b> ${x.max != null ? df(x.maxCmp) : ""}</span><span>최저 <b>${x.min ?? "–"}</b> ${x.min != null ? df(x.minCmp) : ""}</span></div><small>${esc(x.maxSource || x.minSource || x.wxSource || "")} ${esc(hm(x.maxBase || x.minBase || x.wxBase))}${x.nearRecord ? ` · <span class="up">과거 최고 ${x.nearRecord.record.value}℃ 근접(예상)</span>` : ""}</small></li>`;
-    }).join("")}</ul><p class="rt-note rt-mob">차이는 ${ids.map((id) => esc(d.periods[pi(id)].label.replace(" 평균", ""))).join(" · ")} 평균 대비(℃).</p>`;
+    }).join("")}</ul><p class="rt-note rt-mob">차이는 ${ids.map((id) => esc((d.dailyPeriods || d.periods)[pi(id)].label.replace(" 평균", ""))).join(" · ")} 평균 대비(℃).</p>`;
   }
   function hourlyTable(d, ids) {
     const hrs = window.RTFV.within72(d.hours);

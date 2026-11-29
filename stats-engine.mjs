@@ -665,6 +665,8 @@ export function regionYearly(stores, metricId, p, { fromYear, toYear, asOf }) {
     const used = rows.filter((r) => cset.has(r.year));
     const avg = used.length ? round(mean(used.map((r) => r.raw)), m.digits) : null;
     const delta = decadeDelta(m, allBy[i], { okYear: (y) => allCommon.has(y) });
+    // 가장 이른 기준 연대(고른 연도 범위 안에서, 모든 지점에 온전한 공통 연도가 8개 이상인 첫 10년 — 보통 1970년대). delta(1990년대 고정)는 그대로 두고 덧붙인다.
+    const deltaLong = decadeDelta(m, allBy[i], { okYear: (y) => allCommon.has(y), range: { from: fromYear, to: toYear } });
     return {
       station_id: s.stationId,
       mean: avg,
@@ -672,6 +674,7 @@ export function regionYearly(stores, metricId, p, { fromYear, toYear, asOf }) {
       rows: rows.map((r) => ({ year: r.year, value: cset.has(r.year) ? r.value : null, date: cset.has(r.year) ? r.date || null : null, status: r.status, common: cset.has(r.year), obs: r.obs, days: r.days, start: r.start, end: r.end, ...(r.missingDates ? { missing: r.missing, missingDates: r.missingDates } : {}) })),
       missing1: missingYears(used),
       delta,
+      deltaLong,
     };
   });
   return { metric: metricInfo(metricId), period: { key: p.key, label: periodLabel(p) }, fromYear, toYear, asOf, commonYears: common, stations };
@@ -687,7 +690,7 @@ export function regionPeriod(stores, p, { fromYear, toYear, asOf, metrics = REGI
     asOf,
     metrics: metrics.map((id) => {
       const r = regionYearly(stores, id, p, { fromYear, toYear, asOf });
-      return { metric: r.metric, commonYears: r.commonYears, stations: r.stations.map((s) => ({ station_id: s.station_id, mean: s.mean, years: s.years, delta: s.delta, missing1: s.missing1 })) };
+      return { metric: r.metric, commonYears: r.commonYears, stations: r.stations.map((s) => ({ station_id: s.station_id, mean: s.mean, years: s.years, delta: s.delta, deltaLong: s.deltaLong, missing1: s.missing1 })) };
     }),
   };
 }

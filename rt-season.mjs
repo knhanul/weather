@@ -5,7 +5,7 @@
 //   과거 대표 날짜: 끝난 시즌 전체를 본 완전한 시즌 중 발생한 k개의 평균·중앙값(k ≥ 4). 무발생 시즌은 날짜 0으로 넣지 않고 'n개 시즌 중 k개'로만 셈.
 //   순위(몇 번째로 이른)는 발생 시즌 10개 이상일 때만. 마지막 30℃ 는 연말 전에는 '가장 최근 30℃ 이상인 날'(올해 마지막이라 하지 않음).
 import { ymdToDn, dnToYmd, hval, missingOk, round } from "./stats-engine.mjs";
-import { basePeriods } from "./rt-baseline.mjs";
+import { basePeriods, dailyPeriods } from "./rt-baseline.mjs";
 import { SEASON_EVENTS } from "./rt-story-rules.mjs";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -86,7 +86,8 @@ export function seasonEvent(id, { store, hs, refYmd, untilYmd, retro = false }) 
     } else out.current = { date: null, coverage: cov, missing: r.missing, usable: missingOk(bDn - aDn + 1, r.missing), note: "현재까지 확인되지 않음" };
   }
   // 과거: 현재 시즌 시작 연도 기준 기준기간(끝난 시즌만)
-  const periods = basePeriods(`${S.year}-06-01`).map((p) => {
+  // 일자료로 찾는 사건(첫 30℃·첫 영하·첫 신적설·마지막 30℃)은 1970년부터, 시간자료로 찾는 사건(열대야 추정)은 1990년부터
+  const periods = (ev.hourly ? basePeriods(`${S.year}-06-01`) : dailyPeriods(`${S.year}-06-01`, store)).map((p) => {
     const rows = [];
     for (let y = p.from; y <= p.to; y++) {
       const s = seasonByYear(y, ev.startMd);
