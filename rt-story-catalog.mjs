@@ -5,7 +5,7 @@
 //     series: [{ time:'YYYY-MM-DD HH:00:00', ta, hm, ws, pty, sky, pop, kind:'obs'|'fcst', source, base, items }](시각순),
 //     days: [{ date, max, min, maxSource, maxBase, minSource, minBase }](오늘·내일 예보), fcFresh }
 // 수치는 모두 ASOS·기상청 예보 값과 그 분포에서만(지어내지 않음). 결측은 0 이 아님 — 비교를 못 하면 규칙이 '안 됨(사유)'.
-import { derivedCompare, hourlyCompare, dailyCompare, MIN_SAMPLES_RANK, WINDOW_DAYS } from "./rt-baseline.mjs";
+import { derivedCompare, hourlyCompare, dailyCompare, dailyPeriods, MIN_SAMPLES_RANK, WINDOW_DAYS } from "./rt-baseline.mjs";
 import { ymdToDn, dnToYmd, hval } from "./stats-engine.mjs";
 import { STORY_RULES as SR, LIFE_VALUE as LV } from "./rt-story-rules.mjs";
 import { render, describeDifference } from "./rt-story-templates.mjs";
@@ -21,6 +21,10 @@ export const U2 = (p) => (p == null ? null : 2 * Math.abs(p - 0.5));
 const md = (ymd) => `${Number(ymd.slice(5, 7))}월 ${Number(ymd.slice(8, 10))}일`;
 const dayWord = (d, today) => (d === today ? "오늘" : ymdToDn(d) - ymdToDn(today) === 1 ? "내일" : ymdToDn(d) - ymdToDn(today) === -1 ? "어제" : md(d));
 const wallAdd = (w, h) => { const t = new Date(Date.parse(`${w.slice(0, 13).replace(" ", "T")}:00:00Z`) + h * 3600000).toISOString(); return `${t.slice(0, 10)} ${t.slice(11, 13)}:00:00`; };
+
+// 일자료(ASOS 일)로 만드는 비교의 기준 기간 — 1970년부터(지점 자료가 충분할 때만, rt-baseline dailyPeriods). 시간자료(hs)로 만드는 비교는 basePeriods(1990~) 그대로.
+// 이야기 카드와 예보 화면의 '평소' 숫자가 같도록 예보 화면(rt-api dayBase)과 같은 규칙을 쓴다.
+const DP = (ctx, ymd) => ({ periods: dailyPeriods(ymd, ctx.store) });
 
 // ---------------------------------------------------------------- 파생 분포용 값 읽기
 const hAt = (hs, field, dn, h) => { const i = (dn - hs.base) * 24 + h; return i >= 0 && i < hs.n && hs.src[i] ? hval(hs[field], i) : NaN; };
@@ -233,7 +237,7 @@ function T01(ctx) {
     if (d.date < ctx.ymd || ymdToDn(d.date) - ymdToDn(ctx.ymd) > 1) continue;
     if (!fin(d.max) || !fin(d.min)) continue;
     const D = r1(d.max - d.min);
-    const cmp = derivedCompare((dn) => [dAt(ctx.store, "max", dn) - dAt(ctx.store, "min", dn)], d.date, D, { digits: 1 })[ctx.bi ?? 0];
+    const cmp = derivedCompare((dn) => [dAt(ctx.store, "max", dn) - dAt(ctx.store, "min", dn)], d.date, D, { digits: 1, ...DP(ctx, d.date) })[ctx.bi ?? 0];
     const f = distFacts(cmp, { observed: false });
     if (!f || f.N < MIN_SAMPLES_RANK) continue;
     const state = D >= R.bigMin && f.p >= R.bigP ? "big" : D <= R.smallMax && f.p <= R.smallP ? "small" : null;
@@ -253,7 +257,7 @@ function T02(ctx) {
   const date = nowH < 9 ? ctx.ymd : dnToYmd(ymdToDn(ctx.ymd) + 1);
   const d = (ctx.days || []).find((x) => x.date === date);
   if (!d || !fin(d.min)) return res(false, "최저 예보 없음");
-  const cmp = dailyCompare(ctx.store, date, "min", d.min)[ctx.bi ?? 0];
+  const cmp = dailyCompare(ctx.store, date, "min", d.min, DP(ctx, date))[ctx.bi ?? 0];
   const f = distFacts(cmp, { side: "lo", observed: false });
   if (!f || f.N < MIN_SAMPLES_RANK) return res(false, "표본 부족");
   const near = cmp.min && d.min <= cmp.min.value + R.nearMin;
@@ -274,7 +278,7 @@ function streak(ctx, ruleId, wetSide) {
   // 오늘 비가 와(또는 그쳐) 이미 끊겼을 수 있으면 뺌
   const raining = ctx.current?.fresh && (ctx.current.rn1 >= 0.1 || (ctx.current.pty && ctx.current.pty !== "없음"));
   const arr = rainRuns(ctx.store)[wetSide ? "wet" : "dry"];
-  const cmp = derivedCompare((dn) => { const i = dn - ctx.store.base; return [i >= 0 && i < ctx.store.n ? arr[i] : NaN]; }, L, run.n, { digits: 1 })[ctx.bi ?? 0];
+  const cmp = derivedCompare((dn) => { const i = dn - ctx.store.base; return [i >= 0 && i < ctx.store.n ? arr[i] : NaN]; }, L, run.n, { digits: 1, ...DP(ctx, L) })[ctx.bi ?? 0];
   const f = distFacts(cmp, { side: "hi", observed: false });
   if (!f || f.N < MIN_SAMPLES_RANK) return res(false, "표본 부족");
   if (!(f.p >= R.p)) return res(false, "조건 밖");
@@ -294,7 +298,7 @@ function R03(ctx) {
   const sum = i >= 0 && i < ctx.store.n ? runs.sum7[i] : NaN;
   if (!Number.isFinite(sum)) return res(false, "7일 중 결측");
   if (!(sum > 0)) return res(false, "7일 무강수");
-  const cmp = derivedCompare((dn) => { const j = dn - ctx.store.base; return [j >= 0 && j < ctx.store.n ? runs.sum7[j] : NaN]; }, L, sum, { digits: 1 })[ctx.bi ?? 0];
+  const cmp = derivedCompare((dn) => { const j = dn - ctx.store.base; return [j >= 0 && j < ctx.store.n ? runs.sum7[j] : NaN]; }, L, sum, { digits: 1, ...DP(ctx, L) })[ctx.bi ?? 0];
   const f = distFacts(cmp, { side: "hi" });
   if (!f || f.N < MIN_SAMPLES_RANK) return res(false, "표본 부족");
   if (!(f.p >= R.p)) return res(false, "조건 밖");
@@ -340,7 +344,7 @@ function S01(ctx) {
   const v = dAt(ctx.store, "nsnow", ymdToDn(L));
   if (!Number.isFinite(v)) return res(false, "신적설 자료 없음");
   if (!(v > 0)) return res(false, "신적설 없음");
-  const pos = derivedCompare((dn) => [dAt(ctx.store, "nsnow", dn)], L, v, { digits: 1, filter: (x) => x > 0, minRank: R.minPosSamples })[ctx.bi ?? 0];
+  const pos = derivedCompare((dn) => [dAt(ctx.store, "nsnow", dn)], L, v, { digits: 1, filter: (x) => x > 0, minRank: R.minPosSamples, ...DP(ctx, L) })[ctx.bi ?? 0];
   const okRare = pos.status !== "insufficient" && pos.samples >= R.minPosSamples && pos.occurrenceYears >= R.minPosYears && pos.p != null;
   const f = okRare ? distFacts(pos, { side: "hi" }) : null;
   const rareText = f ? ` 같은 시기 눈이 쌓인 날 ${f.N}개 중 이보다 많았던 날은 ${f.hiPct}%예요.` : " 같은 시기 눈 쌓인 날 표본이 적어 많고 적음은 말하지 않아요.";

@@ -688,7 +688,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     if (opts.defer) pubOut.set(`${sid}|${basis}`, { key: hkey, slot: k.ymd, entries, nowW, cands: C.map((c) => ({ key: c.key, ruleId: c.ruleId, eventId: c.eventId, U: c.U ?? null, exclude: c.exclude || null })) });
     else await history.record(hkey, k.ymd, entries, nowW);
     const explore = exploreCard({ sid, k, sm, store });
-    return { ok: true, station: { id: sid, name: nm }, now: k.text, rulesVersion: RULES_VERSION, basisId: basis, basisName: BASIS_NAME[basis], basisNote: `이야기 선별은 ${BASIS_NAME[basis]} 기준으로 합니다${basis === "all" ? "(전체 비교일 때도 이 기준)" : ""}`, rainCalendar: { days: rainCalendar(store, k.ymd, 30), note: "ASOS 공식 일강수량 0.1mm 이상 = 비 온 날, 자료 없는 날은 따로(0으로 보지 않음), 오늘은 집계 전" }, seasons: seasons.map((e) => ({ id: e.id, label: e.label, season: e.season, current: e.current, forecast: e.forecast, home: seasonHome(e.id, e, k.ymd), chart: seasonChart(e, basis) })), stale: !fresh, staleNote: fresh ? null : `실황 ${c?.freshness?.text || "없음"} — 지금 기온 이야기는 뺐습니다`, candidates: C.length, stories: sel.stories.map((x) => toStory(x, { station: sid, asOf: k.text })), emptyReason, emptyText: emptyText(emptyReason), explore: emptyReason === "normal" ? explore : null, exploreAlt: explore, failedParts, dropped: sel.dropped, rules: cat.diag, history: { kind: history.kind, slot: k.ymd }, rule: { ...SELECT_V2, text: "점수 전: 노출 기간 밖·지연·만료 제외 → 통계 경로는 표본 조건과 이례성 U ≥ 0.3, 생활·전환 경로는 규칙 조건만 → 점수 = 0.35U + 0.35A(생활 관련성) + 0.15T(시점) + 0.15F(새 정보) − R(반복) → 강수 사건은 하나로 묶음 → 같은 주제 1개(다른 생활 결정이면 2개) → 생활 슬롯 확보 → 첫 카드는 지금·가까운 미래 → 최대 4개. 예보 일괄 감점 없음." } };
+    return { ok: true, station: { id: sid, name: nm }, now: k.text, rulesVersion: RULES_VERSION, basisId: basis, basisName: BASIS_NAME[basis], basisNote: `이야기 선별은 ${BASIS_NAME[basis]} 기준으로 합니다${basis === "all" ? "(전체 비교일 때도 이 기준 — 일자료로 만드는 비교는 1970년~, 시간자료로 만드는 비교는 1990년~, 각 카드에 실제 기간 표시)" : ""}`, rainCalendar: { days: rainCalendar(store, k.ymd, 30), note: "ASOS 공식 일강수량 0.1mm 이상 = 비 온 날, 자료 없는 날은 따로(0으로 보지 않음), 오늘은 집계 전" }, seasons: seasons.map((e) => ({ id: e.id, label: e.label, season: e.season, current: e.current, forecast: e.forecast, home: seasonHome(e.id, e, k.ymd), chart: seasonChart(e, basis) })), stale: !fresh, staleNote: fresh ? null : `실황 ${c?.freshness?.text || "없음"} — 지금 기온 이야기는 뺐습니다`, candidates: C.length, stories: sel.stories.map((x) => toStory(x, { station: sid, asOf: k.text })), emptyReason, emptyText: emptyText(emptyReason), explore: emptyReason === "normal" ? explore : null, exploreAlt: explore, failedParts, dropped: sel.dropped, rules: cat.diag, history: { kind: history.kind, slot: k.ymd }, rule: { ...SELECT_V2, text: "점수 전: 노출 기간 밖·지연·만료 제외 → 통계 경로는 표본 조건과 이례성 U ≥ 0.3, 생활·전환 경로는 규칙 조건만 → 점수 = 0.35U + 0.35A(생활 관련성) + 0.15T(시점) + 0.15F(새 정보) − R(반복) → 강수 사건은 하나로 묶음 → 같은 주제 1개(다른 생활 결정이면 2개) → 생활 슬롯 확보 → 첫 카드는 지금·가까운 미래 → 최대 4개. 예보 일괄 감점 없음." } };
   }
   // GET /api/rt/seasons?station=&basis= — 계절 신호 다섯 가지(점그래프 자료 포함)
   async function seasonsRt(id, basis = "all") {
@@ -716,7 +716,8 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
   // 올해 누적의 해마다 값(점그래프) — 같은 누적 기간, 결측 규칙은 ytdCompare 와 같음
   function ytdChart(store, asOf, it, a, basis) {
     const Y = +asOf.slice(0, 4), md = asOf.slice(5, 10);
-    const p = basePeriods(asOf).find((x) => x.id === basis) || basePeriods(asOf)[0];
+    const dp = dailyPeriods(asOf, store); // 올해 누적은 일자료 — ytdCompare 와 같은 기준 기간(1970~)
+    const p = dp.find((x) => x.id === basis) || dp[0];
     const rows = [];
     for (let y = p.from; y <= p.to; y++) { const r = cumulativeYear(store, y, md, it.id); rows.push({ year: y, value: r.ok ? r.value : null }); }
     return { type: "years", metric: it.id, unit: it.unit, label: it.label, value: it.value, year: Y, mean: a.mean, range: p.range, rows, upTo: md };
@@ -745,8 +746,9 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
       const b = sm.top[0];
       cards.push({ type: "similar", title: `오늘과 닮은 날: ${b.date.slice(0, 4)}년 ${Number(b.date.slice(5, 7))}월 ${Number(b.date.slice(8, 10))}일`, text: `0시~${sm.hoursUsed[sm.hoursUsed.length - 1]}시 기온 흐름이 가장 비슷했던 날이에요(시간별 기온 RMSE ${b.rmse}℃, 후보 ${sm.valid}일 중).`, link: null, more: "아래 '기온 흐름이 닮은 날'에서 더 볼 수 있어요", basis: sm.formula });
     }
-    const mx = dailyCompare(store, k.ymd, "max")[0], mn = dailyCompare(store, k.ymd, "min")[0];
-    const rainy = derivedCompare((dn) => { const i = dn - store.base; const v = i >= 0 && i < store.n && store.present[i] ? store.rain[i] : NaN; return [Number.isFinite(v) ? (v >= 0.1 ? 100 : 0) : NaN]; }, k.ymd, NaN, { digits: 0 })[0];
+    const dpr = { periods: dailyPeriods(k.ymd, store) };
+    const mx = dailyCompare(store, k.ymd, "max", NaN, dpr)[0], mn = dailyCompare(store, k.ymd, "min", NaN, dpr)[0];
+    const rainy = derivedCompare((dn) => { const i = dn - store.base; const v = i >= 0 && i < store.n && store.present[i] ? store.rain[i] : NaN; return [Number.isFinite(v) ? (v >= 0.1 ? 100 : 0) : NaN]; }, k.ymd, NaN, { digits: 0, ...dpr })[0];
     if (mx.mean != null && mn.mean != null) cards.push({ type: "season", title: "이맘때의 하루", text: `${mx.from}~${mx.to}년 같은 시기(±${WINDOW_DAYS}일) 하루는 평균 최고 ${mx.mean}℃·최저 ${mn.mean}℃${rainy.mean != null ? `, 비 온 날(0.1mm 이상) ${rainy.mean}%` : ""}였어요.`, link: null, more: null, basis: "ASOS 공식 일자료, 해마다 평균 후 같은 무게" });
     if (!cards.length) return null;
     return cards[fnv1a32(`${sid}|${k.ymd}|explore`) % cards.length];

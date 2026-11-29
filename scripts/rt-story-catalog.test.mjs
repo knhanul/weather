@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHourlyStore, addHourlyRows, buildDailyStore } from "../stats-engine.mjs";
 import { CATALOG, runCatalog, nextCommute, overlapsCommute, rainRuns, rainCalendar, TPL, METHOD, Uhi, Ulo, U2 } from "../rt-story-catalog.mjs";
 import { selectV2, createMemoryHistory, materialHash, timeValue, freshAndRepeat } from "../rt-story-select.mjs";
-import { derivedCompare, firstHotSeasons, firstHotDay } from "../rt-baseline.mjs";
+import { derivedCompare, firstHotSeasons, firstHotDay, dailyPeriods } from "../rt-baseline.mjs";
 import { hourlyForecast, elementInterval, ELEMENT_TIME } from "../rt-forecast.mjs";
 import { backtestCtx } from "./rt-story-backtest.mjs";
 
@@ -11,18 +11,19 @@ const pad = (n) => String(n).padStart(2, "0");
 // 결정적 의사난수
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; }
 // 1990~2026 10월(1~31일) 합성 자료. 2026년은 cutDay 까지. opts.mod(y, d, h, row) 로 값 바꾸기
-function world({ cutDay = 16, rainEvery = 3, mod = null, dmod = null } = {}) {
+function world({ cutDay = 16, rainEvery = 3, mod = null, dmod = null, dailyFrom = 1990 } = {}) {
   const r = rng(7);
   const hrows = [], drows = [];
-  for (let y = 1990; y <= 2026; y++) for (let d = 1; d <= 31; d++) {
+  for (let y = Math.min(1990, dailyFrom); y <= 2026; y++) for (let d = 1; d <= 31; d++) {
     if (y === 2026 && d > cutDay) continue;
     const day = `${y}-10-${pad(d)}`;
     const rainy = d % rainEvery === 0;
-    for (let h = 0; h < 24; h++) {
+    for (let h = 0; h < 24 && y >= 1990; h++) {
       const row = { observation_datetime: `${day} ${pad(h)}:00:00`, temperature: 12 + 6 * Math.sin(((h - 9) / 24) * 2 * Math.PI) + r() * 2, humidity: 50 + r() * 30, wind_speed: 1 + r() * 3, precipitation: rainy && h % 4 === 0 ? 0.5 + r() * 2.5 : 0 };
       if (mod) mod(y, d, h, row);
       hrows.push(row);
     }
+    if (y < dailyFrom) continue;
     const row = { observation_date: day, max_temperature: 20 + r() * 3, min_temperature: 10 + r() * 3, avg_temperature: 15, precipitation: rainy ? 2 + r() * 8 : null, max_new_snow: null };
     if (dmod) dmod(y, d, row);
     drows.push(row);
@@ -306,4 +307,29 @@ test("3단계 그래프 자료(story.chart): 계산값만 싣고, 결측·아직
   assert.equal(drop.type, "line"); assert.deepEqual(drop.hl, ["2026-10-18 08:00:00", "2026-10-18 11:00:00"]);
   // 표본 없는 R04(비 온 시간 분포 없음)는 그래프 없음 — 0으로 그리지 않음
   assert.equal(CATALOG.R04(base(world({ mod: (y, d, h, row) => { row.precipitation = 0; } }), { current: cur({ rn1: 2 }) })).cand.chart, null);
+});
+
+test("이야기 일자료 비교는 1970년부터(예보 화면과 같은 평소 값), 시간자료 비교는 1990년 그대로", () => {
+  const w = world();
+  // 1970-01-01~2026-10-16 매일(일자료만 1970부터)
+  const r = rng(11), drows = [];
+  for (let dn = Date.UTC(1970, 0, 1); dn <= Date.UTC(2026, 9, 16); dn += 86400000) {
+    const day = new Date(dn).toISOString().slice(0, 10);
+    drows.push({ observation_date: day, max_temperature: 20 + r() * 3, min_temperature: 10 + r() * 3, avg_temperature: 15, precipitation: null, max_new_snow: null });
+  }
+  const store70 = buildDailyStore("108", drows);
+  const days = [{ date: "2026-10-18", max: 18, min: 4, minBase: "2026-10-17 14:00:00" }];
+  const a = CATALOG.T02(base({ ...w, store: store70 }, { days })), b = CATALOG.T02(base(w, { days }));
+  assert.equal(a.fired, true); assert.equal(b.fired, true);
+  assert.equal(a.cand.facts.range, "1970~2025");
+  assert.equal(b.cand.facts.range, "1990~2025");
+  assert.ok(a.cand.facts.N > b.cand.facts.N, "1970부터면 표본이 더 많다");
+  // 예보 화면(dailyReference 기반)과 같은 평균·같은 기간
+  const cmp = derivedCompare((dn) => { const i = dn - store70.base; return [store70.present[i] ? store70.min[i] : NaN]; }, "2026-10-18", 4, { periods: dailyPeriods("2026-10-18", store70) })[0];
+  assert.equal(cmp.from, 1970);
+  assert.equal(a.cand.facts.mean, cmp.mean);
+  // 시간자료 규칙(H01 습도)은 1990 그대로
+  const dry = CATALOG.H01(base({ ...w, store: store70 }, { current: cur({ hm: 20 }) }));
+  assert.equal(dry.fired, true);
+  assert.match(JSON.stringify(dry.cand.facts), /1990/);
 });

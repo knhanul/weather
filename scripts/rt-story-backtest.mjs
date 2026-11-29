@@ -21,7 +21,7 @@ const tv0 = () => 0.8;
 export function stage4Season({ sid, D, hs, store, days }) {
   const until = dnToYmd(ymdToDn(D) - 1), night = dnToYmd(ymdToDn(D) - 2), m = +D.slice(5, 7);
   const ev = SEASON_IDS.map((id) => { const e = seasonEvent(id, { store, hs, refYmd: D, untilYmd: SEASON_EVENTS[id].hourly ? night : until, retro: id === "last-hot-day" && SEASON_EVENTS[id].retroMonths.includes(m) }); e.forecast = forecastCrossing(id, e, days.filter((d) => d.date >= D)); return e; });
-  return seasonCands(ev, { sid, basis: "all", bi: 0, today: D, tv: tv0, LIFE_VALUE, basisName: "1990년 이후" });
+  return seasonCands(ev, { sid, basis: "all", bi: 0, today: D, tv: tv0, LIFE_VALUE, basisName: "전체 기간" });
 }
 export function stage4Region({ D, H, all }) {
   const time = `${D} ${pad(H)}:00`;
