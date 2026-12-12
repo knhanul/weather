@@ -19,6 +19,7 @@ import { createAuth, authConfigured } from "./auth.mjs";
 import { createPgStore, createMysqlStore, createJsonStore } from "./auth-store.mjs";
 import { handleLayouts, createPgLayoutStore, createMysqlLayoutStore, createJsonLayoutStore } from "./layouts.mjs";
 import { withCoords } from "./station-coords.mjs";
+import { withHubs } from "./station-hubs.mjs";
 import { handlePrefs, createPgPrefsStore, createMysqlPrefsStore, createJsonPrefsStore } from "./view-prefs.mjs";
 import { createCalendarApi } from "./calendar-api.mjs";
 import { createPgEventStore, createMysqlEventStore, createJsonEventStore, seedRows as calendarSeedRows } from "./calendar-events.mjs";
@@ -1387,7 +1388,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, { timezone: "Asia/Seoul", station_id: stationId, from, to, data: await deriveDaily(stationId, from, to) });
     }
     if (req.method === "GET" && url.pathname === "/api/stations") {
-      return json(res, { data: withCoords((await stations()).map((s) => ({ ...s, enabled: !!Number(s.enabled), favorite: !!Number(s.favorite), data_mode: s.data_mode || "full" }))) });
+      return json(res, { data: withHubs(withCoords((await stations()).map((s) => ({ ...s, enabled: !!Number(s.enabled), favorite: !!Number(s.favorite), data_mode: s.data_mode || "full" })))) });
     }
     if (req.method === "POST" && url.pathname === "/api/stations/toggle") {
       const body = await readBody(req);

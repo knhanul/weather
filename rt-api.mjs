@@ -23,6 +23,7 @@ import { runningJudgement, rankRegions, seasonExposure, emptyReasonOf, emptyText
 import { render as renderTpl, warmWord, describeDifference, fnv1a32 } from "./rt-story-templates.mjs";
 import { seasonEvent, forecastCrossing, seasonChart, seasonHome, seasonCands, SEASON_IDS } from "./rt-season.mjs";
 import { regionFacts, regionCands } from "./rt-region.mjs";
+import { compareStations } from "./station-hubs.mjs";
 import { bigChanges } from "./rt-changes.mjs";
 import { hourlyReference, dailyReference, evaluateRefs, BASELINE_ALGO, DAILY_BASELINE_ALGO, dailyPeriods } from "./rt-baseline.mjs";
 import { createDbHistory, SNAPSHOT_SCHEMA } from "./rt-snapshot-db.mjs";
@@ -377,7 +378,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
   // 지역별: 지금 실황 기온(절대 순위)과 평소 대비 차이(이례성 순위)를 따로
   // GET /api/rt/nation-hours — 관측소별 오늘 0~23시 기온(실황 obs·예보 fcst·3개 기준 평균 base). /api/rt/today 와 같은 값(같은 캐시)을 모아 줄인 것, 새 계산 없음
   async function nationHours() {
-    const list = (await stations()).filter((s) => s.enabled !== false);
+    const list = compareStations(await stations()); // 권역 대표 8곳만(지점이 늘어도 '지금 전국은?' 비교는 8곳끼리)
     await eachLimit(list, 3, (s) => todayOf(String(s.station_id)).catch(() => null)); // 3곳씩 미리 채움, 같은 캐시 재사용
     const rows = [];
     for (const s of list) rows.push(await (async () => {
@@ -404,7 +405,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     return out;
   }
   async function regions() {
-    const list = (await stations()).filter((s) => s.enabled !== false);
+    const list = compareStations(await stations()); // 권역 대표 8곳만 — 지역 비교·지역 이야기는 처음 8곳 기준 유지(station-hubs)
     await eachLimit(list, 3, (s) => todayOf(String(s.station_id)).catch(() => null)); // 미리 3곳씩 채움(아래는 캐시에서)
     const rows = [];
     for (const s of list) {

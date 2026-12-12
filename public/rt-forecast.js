@@ -45,7 +45,8 @@
     let st = hp().get("station");
     if (!ids.includes(st)) { try { const v = JSON.parse(localStorage.getItem("nw.station") || "null"); st = v && ids.includes(String(v.id)) ? String(v.id) : null; } catch { st = null; } }
     state.station = st || (ids.includes("108") ? "108" : ids[0]);
-    $("fcStation").innerHTML = state.stations.map((s) => `<option value="${esc(s.station_id)}"${String(s.station_id) === state.station ? " selected" : ""}>${esc(s.station_name)}(${esc(s.station_id)})</option>`).join("");
+    if (window.NWArea) NWArea.set(state.stations);
+    $("fcStation").innerHTML = window.NWArea ? NWArea.optionsHtml(state.stations, state.station) : state.stations.map((s) => `<option value="${esc(s.station_id)}"${String(s.station_id) === state.station ? " selected" : ""}>${esc(s.station_name)}(${esc(s.station_id)})</option>`).join("");
     $("fcBasis").innerHTML = NWBasis.html(NWBasis.get());
     load();
   }

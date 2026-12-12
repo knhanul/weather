@@ -59,17 +59,22 @@
   async function fill() {
     const box = $("rtsBox"), sim = $("rtsSim");
     if (!box || !sim) return;
-    const st = window.RT?.station?.() || "108";
+    const me = window.RT?.station?.() || "108";
+    // 권역: 이야기·닮은 날은 지난 기록으로 만드니 권역 대표 지점(처음 8곳) 자료로 — 대표가 아닌 지점이면 '○○권 이야기' 안내를 붙임
+    const st = window.NWArea ? NWArea.hubOf(me) : me;
+    const areaNote = window.NWArea ? NWArea.noteHtml(me) : "";
+    const areaTitle = areaNote ? `${esc(NWArea.areaName(me))} 이야기 ` : "";
+    const withNote = (html, title) => (areaNote ? html.replace(/<h2>[^<]*/, (h) => (title ? `<h2>${title}` : h)).replace("</h2>", `</h2>${areaNote}`) : html);
     // 이야기는 선택한 기준(basis)을 따름 — 전체 비교(cmp)는 대표 기준 1990년 이후(all)
     const bv = window.NWBasis ? (NWBasis.today ? NWBasis.today() : NWBasis.get()) : "cmp";
     const bp = bv === "r10" || bv === "r5" ? bv : "all";
-    const key = `${st}|${bp}`;
+    const key = `${me}|${st}|${bp}`;
     if (box.dataset.done === key) return;
     box.dataset.done = key; sim.dataset.done = st;
     const G = window.RTGet || get;
     // 이야기: 히어로 한 줄에 쓰므로 바로. 과거 유사일(오늘·어제): 그 칸이 보일 때
     if (!box.innerHTML.trim()) box.innerHTML = emptyHtml("loading");
-    G(`/api/rt/stories?station=${st}&basis=${bp}`).then((v) => { if ($("rtsBox") !== box) return; LAST = v; box.innerHTML = storiesHtml(v); if (window.RTViz) window.RTViz.mount(box); if (!box.dataset.cardWired) { box.dataset.cardWired = "1"; box.addEventListener("click", (e) => { const b = e.target.closest("[data-story-card]"); if (b) openCard(+b.dataset.storyCard); }); } document.dispatchEvent(new CustomEvent("rt:stories", { detail: v })); }).catch((e) => { if ($("rtsBox") === box) box.innerHTML = emptyHtml("error", { failedParts: [String(e?.message || "응답 없음").slice(0, 60)] }); });
+    G(`/api/rt/stories?station=${st}&basis=${bp}`).then((v) => { if ($("rtsBox") !== box) return; LAST = v; box.innerHTML = withNote(storiesHtml(v), areaTitle); if (window.RTViz) window.RTViz.mount(box); if (!box.dataset.cardWired) { box.dataset.cardWired = "1"; box.addEventListener("click", (e) => { const b = e.target.closest("[data-story-card]"); if (b) openCard(+b.dataset.storyCard); }); } document.dispatchEvent(new CustomEvent("rt:stories", { detail: v })); }).catch((e) => { if ($("rtsBox") === box) box.innerHTML = emptyHtml("error", { failedParts: [String(e?.message || "응답 없음").slice(0, 60)] }); });
     sim.innerHTML = `<section class="card"><p class="rt-load">기온 흐름이 닮은 날 찾는 중…</p></section>`;
     const run = async () => {
       const [t, y] = await Promise.allSettled([G(`/api/rt/similar?station=${st}&day=today`), G(`/api/rt/similar?station=${st}&day=yesterday`)]);
@@ -77,7 +82,7 @@
       // 오늘·어제 중 받은 쪽만 보여 주고, 못 받은 쪽은 사유만 적는다(값을 지어내지 않음)
       const one = (r, day) => r.status === "fulfilled" ? r.value : { ok: false, day, unavailable: true, message: r.reason?.message || "응답 없음" };
       const tv = one(t, "today"), yv = one(y, "yesterday");
-      sim.innerHTML = tv.unavailable && yv.unavailable ? `<section class="card"><p class="rt-ins">기온 흐름이 닮은 날을 불러오지 못했습니다</p></section>` : simHtml(tv, yv);
+      sim.innerHTML = tv.unavailable && yv.unavailable ? `<section class="card"><p class="rt-ins">기온 흐름이 닮은 날을 불러오지 못했습니다</p></section>` : withNote(simHtml(tv, yv), "");
     };
     if (window.RTLazy) window.RTLazy("rtsSim", run); else run();
   }

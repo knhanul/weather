@@ -42,6 +42,68 @@
   }
   const kmText = (km) => (km < 10 ? `${Math.max(0.1, Math.round(km * 10) / 10)}km` : `${Math.round(km)}km`);
   G.NWDefaults = { stationIdOf, seoulParts, seoulMonth, seoulMd, distanceKm, nearestStation, pickStation, kmText };
+
+  // ---------------------------------------------------------------- 권역(2026-12-12): 처음 8곳이 권역 대표, 나머지 지점은 한 권역에 속함
+  // /api/stations 의 hub_station_id·area_name 을 쓰고, 예전 서버(칸 없음)면 좌표로 가장 가까운 대표 지점.
+  // 지금 날씨·예보는 그 지점 자료, 이야기·닮은 날(지난 기록으로 만드는 것)은 권역 대표 지점 자료.
+  const HUBS = [["108", "서울"], ["112", "인천"], ["119", "수원"], ["133", "대전"], ["143", "대구"], ["156", "광주"], ["159", "부산"], ["184", "제주"]];
+  const HUB_IDS = HUBS.map((h) => h[0]);
+  const escA = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const eunNeun = (w) => { const c = String(w).charCodeAt(String(w).length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "은" : "는"; };
+  let areaList = [];
+  const NWArea = {
+    HUB_IDS,
+    set(list) { if (Array.isArray(list) && list.length) areaList = list; return NWArea; },
+    isHub: (id) => HUB_IDS.includes(String(id)),
+    hubOf(id, list = areaList) {
+      const sid = String(id ?? "");
+      if (HUB_IDS.includes(sid)) return sid;
+      const s = (list || []).find((x) => String(x.station_id) === sid);
+      if (s && s.hub_station_id) return String(s.hub_station_id);
+      if (s && s.latitude != null && Number.isFinite(+s.latitude)) {
+        let best = null;
+        for (const h of HUB_IDS) {
+          const hs = (list || []).find((x) => String(x.station_id) === h);
+          if (!hs || hs.latitude == null || !Number.isFinite(+hs.latitude)) continue;
+          const km = distanceKm(+s.latitude, +s.longitude, +hs.latitude, +hs.longitude);
+          if (!best || km < best.km) best = { id: h, km };
+        }
+        if (best) return best.id;
+      }
+      return sid; // 모르면 자기 자신(예전과 같음)
+    },
+    hubName(id, list = areaList) { const h = NWArea.hubOf(id, list); const s = (list || []).find((x) => String(x.station_id) === h); return s?.station_name || (HUBS.find((x) => x[0] === h) || [])[1] || ""; },
+    areaName(id, list = areaList) { const s = (list || []).find((x) => String(x.station_id) === String(id)); if (s?.area_name) return s.area_name; const n = NWArea.hubName(id, list); return n ? `${n}권` : ""; },
+    // 지점 선택 목록: 권역 8개 묶음(대표 지점 먼저, 나머지 가나다순). 권역 모르는 지점은 '그 밖'
+    groups(list) {
+      const by = new Map(HUB_IDS.map((h) => [h, []]));
+      const rest = [];
+      for (const s of list || []) { const h = NWArea.hubOf(s.station_id, list); (by.get(h) || rest).push(s); }
+      const out = [];
+      for (const h of HUB_IDS) {
+        const items = by.get(h);
+        if (!items.length) continue;
+        items.sort((a, b) => (String(a.station_id) === h ? -1 : String(b.station_id) === h ? 1 : String(a.station_name).localeCompare(String(b.station_name), "ko")));
+        out.push({ hub: h, name: NWArea.areaName(h, list), items });
+      }
+      if (rest.length) out.push({ hub: null, name: "그 밖", items: rest });
+      return out;
+    },
+    optionsHtml(list, cur, label = (s) => `${s.station_name}(${s.station_id})`) {
+      const gs = NWArea.groups(list);
+      const opt = (s) => `<option value="${escA(s.station_id)}"${String(s.station_id) === String(cur) ? " selected" : ""}>${escA(label(s))}${NWArea.isHub(s.station_id) && gs.length > 1 ? " · 대표" : ""}</option>`;
+      return gs.length > 1 ? gs.map((g) => `<optgroup label="${escA(g.name)} (${g.items.length}곳)">${g.items.map(opt).join("")}</optgroup>`).join("") : (list || []).map(opt).join("");
+    },
+    // 이야기·지난 기록을 대표 지점으로 볼 때 붙이는 한 줄(대표 지점이면 빈 문자열)
+    noteHtml(id, list = areaList) {
+      const h = NWArea.hubOf(id, list);
+      if (h === String(id)) return "";
+      const me = (list || []).find((x) => String(x.station_id) === String(id))?.station_name || "이 지역";
+      const area = NWArea.areaName(id, list);
+      return `<p class="rt-ins rt-area-note">${escA(me)}${eunNeun(me)} ${escA(area)}에 속해요. 이야기와 지난 기록은 ${escA(NWArea.hubName(id, list))} 관측으로 만든 ${escA(area)} 이야기예요.</p>`;
+    },
+  };
+  G.NWArea = NWArea;
   if (typeof document === "undefined") return; // node 테스트
 
   // ---------------------------------------------------------------- 저장(지점 번호만)
