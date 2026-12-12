@@ -859,7 +859,12 @@ export async function listJobs() {
 }
 
 export async function listStationsPg() {
-  return q(`SELECT station_id, station_name, region, enabled, favorite FROM weather_stations ORDER BY station_id`);
+  return q(`SELECT station_id, station_name, region, enabled, favorite, data_mode FROM weather_stations ORDER BY station_id`);
+}
+
+// 유사 지역 연결(0010): 순위별 대체 지점. station-links.mjs 가 과거 비교에만 쓴다.
+export async function stationLinks() {
+  return q(`SELECT station_id, proxy_station_id, priority, purpose, distance_km, similarity_score, note, is_manual FROM weather_station_links ORDER BY station_id, purpose, priority`);
 }
 
 export async function saveStations(list) {

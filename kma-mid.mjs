@@ -14,6 +14,23 @@ export const MID_REGIONS = {
   156: { mid_stn_id: "156", land_reg_id: "11F20000", ta_reg_id: "11F20501" }, // 광주
   159: { mid_stn_id: "159", land_reg_id: "11H20000", ta_reg_id: "11H20201" }, // 부산
   184: { mid_stn_id: "184", land_reg_id: "11G00000", ta_reg_id: "11G00201" }, // 제주
+  // 1단계 16곳(2026-12-12 API 응답으로 확인: tmFc 202612111800, 16지점 × 3종 모두 resultCode 00)
+  98: { mid_stn_id: "109", land_reg_id: "11B00000", ta_reg_id: "11B20401" }, // 동두천
+  99: { mid_stn_id: "109", land_reg_id: "11B00000", ta_reg_id: "11B20305" }, // 파주
+  95: { mid_stn_id: "105", land_reg_id: "11D10000", ta_reg_id: "11D10101" }, // 철원
+  101: { mid_stn_id: "105", land_reg_id: "11D10000", ta_reg_id: "11D10301" }, // 춘천
+  105: { mid_stn_id: "105", land_reg_id: "11D20000", ta_reg_id: "11D20501" }, // 강릉
+  114: { mid_stn_id: "105", land_reg_id: "11D10000", ta_reg_id: "11D10401" }, // 원주
+  131: { mid_stn_id: "131", land_reg_id: "11C10000", ta_reg_id: "11C10301" }, // 청주
+  129: { mid_stn_id: "133", land_reg_id: "11C20000", ta_reg_id: "11C20101" }, // 서산
+  146: { mid_stn_id: "146", land_reg_id: "11F10000", ta_reg_id: "11F10201" }, // 전주
+  165: { mid_stn_id: "156", land_reg_id: "11F20000", ta_reg_id: "21F20801" }, // 목포
+  168: { mid_stn_id: "156", land_reg_id: "11F20000", ta_reg_id: "11F20401" }, // 여수
+  136: { mid_stn_id: "143", land_reg_id: "11H10000", ta_reg_id: "11H10501" }, // 안동
+  138: { mid_stn_id: "143", land_reg_id: "11H10000", ta_reg_id: "11H10201" }, // 포항
+  152: { mid_stn_id: "159", land_reg_id: "11H20000", ta_reg_id: "11H20101" }, // 울산
+  155: { mid_stn_id: "159", land_reg_id: "11H20000", ta_reg_id: "11H20301" }, // 창원
+  189: { mid_stn_id: "184", land_reg_id: "11G00000", ta_reg_id: "11G00401" }, // 서귀포
 };
 
 export const MID_KINDS = {

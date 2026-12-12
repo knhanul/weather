@@ -1,4 +1,5 @@
 import { createWeatherContextApi } from "./weather-context-api.mjs";
+import { createStationLinks } from "./station-links.mjs";
 import { createVersioner } from "./static-version.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -1299,7 +1300,9 @@ const handleDate = createDateApi({
   log: (line) => console.log(line),
 });
 // Context is read-only and reuses normalized stores. Refuse JSON seed/demo rows.
-const handleContext = createWeatherContextApi({ statsData, statsHourly, stations, json, rt: () => db.rtStore(),
+// 유사 지역 연결: 자기 과거 자료가 짧은 지점만 weather_station_links 순위대로 다른 지점 과거 기록을 통째로 빌린다(실황·예보는 대체 안 함).
+const stationLinks = createStationLinks({ loadLinks: () => (db.usingPg() ? db.stationLinks() : []), stations, statsData, log: (line) => console.log(line) });
+const handleContext = createWeatherContextApi({ statsData, statsHourly, stations, json, links: stationLinks, rt: () => db.rtStore(),
   sourceAllowed: async (id) => db.usingPg() || ![...loadJson(DAILY_FILE, []), ...loadJson(OBS_FILE, [])].some(r => String(r.station_id) === id && r.source_kind !== "OFFICIAL"),
 });
 // 공유 경로(/s/day · /s/battle + .svg): 링크 미리보기용 HTML(og 메타)과 카드 SVG. 같은 date-api 계산·캐시를 씀
@@ -1384,7 +1387,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, { timezone: "Asia/Seoul", station_id: stationId, from, to, data: await deriveDaily(stationId, from, to) });
     }
     if (req.method === "GET" && url.pathname === "/api/stations") {
-      return json(res, { data: withCoords(await stations()) });
+      return json(res, { data: withCoords((await stations()).map((s) => ({ ...s, enabled: !!Number(s.enabled), favorite: !!Number(s.favorite), data_mode: s.data_mode || "full" }))) });
     }
     if (req.method === "POST" && url.pathname === "/api/stations/toggle") {
       const body = await readBody(req);

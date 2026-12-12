@@ -28,10 +28,10 @@ test("response: 99 조회기간 = none, other 99 = error, 03 = none", () => {
   assert.throws(() => readMidResponse(403, "Forbidden"), /Forbidden/);
 });
 
-test("regions: 8 stations, 6 forecast areas", () => {
-  assert.equal(Object.keys(MID_REGIONS).length, 8);
-  assert.equal(new Set(Object.values(MID_REGIONS).map((r) => r.land_reg_id)).size, 6);
-  assert.equal(new Set(Object.values(MID_REGIONS).map((r) => r.ta_reg_id)).size, 8);
+test("regions: 24 stations, 10 forecast areas", () => {
+  assert.equal(Object.keys(MID_REGIONS).length, 24);
+  assert.equal(new Set(Object.values(MID_REGIONS).map((r) => r.land_reg_id)).size, 10);
+  assert.equal(new Set(Object.values(MID_REGIONS).map((r) => r.ta_reg_id)).size, 24);
   assert.deepEqual(MID_REGIONS[108], { mid_stn_id: "109", land_reg_id: "11B00000", ta_reg_id: "11B10101" });
 });
 

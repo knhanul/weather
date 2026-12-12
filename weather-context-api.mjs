@@ -20,6 +20,7 @@ export function createWeatherContextApi({
   now = () => new Date(),
   sourceAllowed = async () => true,
   rt: rtSource = null,
+  links = null,
 }) {
   const gridCache = new Map(),
     inflight = new Map();
@@ -68,7 +69,8 @@ export function createWeatherContextApi({
         );
         return true;
       }
-      const daily = allowedAsos ? await statsData.get(id) : null,
+      const hist = allowedAsos ? (links ? await links.resolveDaily(id, { purpose: "history" }) : { id, daily: await statsData.get(id), usedProxy: null }) : null,
+        daily = hist ? hist.daily : null,
         clock = now(),
         today = kstDate(clock);
       const maxHour = Number(
@@ -91,7 +93,7 @@ export function createWeatherContextApi({
         body = seasonStory({ daily, today, year, name: q.get("name") || "입동" });
         body.names = SEASON_NAMES;
       } else {
-        const hourly = await statsHourly.get(id);
+        const hourly = await statsHourly.get(hist?.id || id); // 일자료와 같은 지점(섞지 않음)
         const date1 = q.get("date1") || daily.lastDate || today;
         if (!validDate(date1)) throw new RangeError("기준 날짜를 확인해 주세요");
         const preset = q.get("opponent") || "yesterday";
@@ -113,7 +115,8 @@ export function createWeatherContextApi({
       json(res, {
         ok: true,
         station: { id, name: st.station_name },
-        source: "기상청 ASOS 관측 · 같은 관측소 (예보 미포함)",
+        source: hist?.usedProxy ? "기상청 ASOS 관측 · " + hist.usedProxy.name + " 관측소 기록으로 비교 (예보 미포함)" : "기상청 ASOS 관측 · 같은 관측소 (예보 미포함)",
+        ...(hist?.usedProxy ? { usedProxy: hist.usedProxy } : {}),
         timezone: "Asia/Seoul",
         today,
         ...body,

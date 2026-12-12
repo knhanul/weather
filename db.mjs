@@ -510,6 +510,10 @@ export async function listJobs() {
   }));
 }
 
+export async function stationLinks() {
+  if (my && my.stationLinks) return my.stationLinks(...arguments);
+  return [];
+}
 export async function listStationsPg() {
   if (my) return my.listStationsPg(...arguments);
   const r = await pool.query(`SELECT * FROM weather_stations ORDER BY station_id`);
