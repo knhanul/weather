@@ -35,7 +35,8 @@
     let s = o.s;
     if (fin(c.min) && fin(c.max)) s += `<rect x="${x(c.min)}" y="24" width="${Math.max(1, x(c.max) - x(c.min))}" height="8" rx="4" fill="#e3ecf8"/>`;
     s += `<rect x="${x(c.p10)}" y="21" width="${Math.max(2, x(c.p90) - x(c.p10))}" height="14" rx="4" fill="${C.band}" fill-opacity=".55" stroke="#4d79b8" stroke-width="1"/>`;
-    s += `<text x="${(x(c.p10) + x(c.p90)) / 2}" y="31.5" font-size="9.5" text-anchor="middle" fill="#163d73">${x(c.p90) - x(c.p10) > 74 ? "보통 범위" : ""}</text>`;
+    // 띠 안 글자는 띠가 넉넉하고 지금 점과 겹치지 않을 때만(좁은 화면에서 잘리지 않게; 같은 뜻은 아래 범례에 있음)
+    { const mid = (x(c.p10) + x(c.p90)) / 2, bw = x(c.p90) - x(c.p10); if (bw > 96 && Math.abs(x(c.value) - mid) > 40) s += `<text x="${mid}" y="31.5" font-size="9.5" text-anchor="middle" fill="#163d73">보통 범위</text>`; }
     if (fin(c.mean)) s += `<line x1="${x(c.mean)}" x2="${x(c.mean)}" y1="17" y2="39" stroke="${C.mean}" stroke-width="2"/>`;
     const vx = x(c.value);
     s += fc ? `<circle cx="${vx}" cy="28" r="6.5" fill="#fff" stroke="${C.fc}" stroke-width="2.4" stroke-dasharray="3 2"/>` : `<circle cx="${vx}" cy="28" r="6.5" fill="${C.obs}" stroke="#fff" stroke-width="2"/>`;
@@ -48,7 +49,7 @@
     const placed = [];
     for (const [px, t] of bottom) { const w = t.length * 6 + 6; if (placed.some(([q, qw]) => Math.abs(q - px) < (w + qw) / 2)) continue; placed.push([px, w]); s += `<text x="${clamp(px, 2, width - 2)}" y="52" font-size="10.5" text-anchor="${ta(px, w / 2)}" fill="${C.muted}">${esc(t)}</text>`; }
     s += `</svg>`;
-    const cap = `<span class="vz-key"><i class="k-band"></i>보통 범위(10~90%) ${c.p10}~${c.p90}${esc(u)}</span><span class="vz-key"><i class="k-mean"></i>평균 ${f1(c.mean)}${esc(u)}</span><span class="vz-key"><i class="k-dot${fc ? " fc" : ""}"></i>${word} ${f1(c.value)}${esc(u)}</span>${fin(c.min) && fin(c.max) ? `<span class="vz-key">최저 ${c.min}${esc(u)}${c.minDate ? `(${esc(c.minDate.slice(0, 4))})` : ""} ~ 최고 ${c.max}${esc(u)}${c.maxDate ? `(${esc(c.maxDate.slice(0, 4))})` : ""}</span>` : ""}<span class="vz-key">${c.range ? `${esc(c.range)}년 ` : ""}같은 시기 표본 ${c.N}개</span>`;
+    const cap = `<span class="vz-key" title="같은 시기 기록을 줄 세웠을 때 가운데 80%(10~90%)"><i class="k-band"></i>보통 범위 ${c.p10}~${c.p90}${esc(u)}</span><span class="vz-key"><i class="k-mean"></i>평균 ${f1(c.mean)}${esc(u)}</span><span class="vz-key"><i class="k-dot${fc ? " fc" : ""}"></i>${word} ${f1(c.value)}${esc(u)}</span>${fin(c.min) && fin(c.max) ? `<span class="vz-key">최저 ${c.min}${esc(u)}${c.minDate ? `(${esc(c.minDate.slice(0, 4))})` : ""} ~ 최고 ${c.max}${esc(u)}${c.maxDate ? `(${esc(c.maxDate.slice(0, 4))})` : ""}</span>` : ""}<span class="vz-key">${c.range ? `${esc(c.range)}년 ` : ""}같은 시기 표본 ${c.N}개</span>`;
     return fig(s, cap, `vz-dist${lead ? " is-lead" : ""}`);
   }
 

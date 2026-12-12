@@ -389,3 +389,16 @@
   #fcTip72 .ft-sep { display:none; }
   #fcTip72 .ft-l3 { color:#5e7090; }
 }
+
+/* 첫 화면 정리: 핵심(기온·평소 대비·오늘 최저/최고)만 보이고 나머지는 접기 */
+.rh-more { margin-top:2px; font-size:11.5px; color:var(--muted); }
+.rh-more > summary { cursor:pointer; list-style:none; font-weight:600; color:var(--accent, #026ef8); }
+.rh-more > summary::-webkit-details-marker { display:none; }
+.rh-more > summary::after { content:" ›"; }
+.rh-more[open] > summary::after { content:" ‹"; }
+.rh-more > small { display:block; margin-top:2px; }
+/* 좁은 화면: 분포 띠 아래 세 칸이 서로 밀어 글자가 잘리지 않게 가운데 문장은 아래 줄로 */
+@media (max-width:480px) {
+  .rh-ends { flex-wrap:wrap; }
+  .rh-ends > span:nth-child(2):not(:last-child) { order:3; flex-basis:100%; text-align:center; }
+}

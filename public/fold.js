@@ -170,10 +170,11 @@
     const c = document.querySelector("#phChips li:first-child .chip");
     // 5단계: 이 시각은 ASOS 공식 시간자료가 나온 최신 정시(보통 어제 23시)이지 지금 실황 시각이 아님 → 'ASOS' 로 밝혀 씀
     if (!m) return;
-    const t = c ? short(c.textContent).replace(/^공식\s*/, "").replace(/^최신\s*/, "") : "";
-    m.textContent = t ? `ASOS ${t}` : "";
-    m.title = t ? `기상청 ASOS 공식 관측자료가 제공된 최신 시각 ${t} (KST). 지금 실황(초단기실황) 시각과는 달라요.` : "";
-    m.setAttribute("aria-label", t ? `ASOS 공식 관측자료 최신 제공 시각 ${t}` : "ASOS 공식 관측자료 최신 제공 시각");
+    // 지금 시각처럼 보여 '오래된 자료'로 오해받지 않게: '확정 자료 ~까지'로 쓰고 늦게 나오는 까닭을 붙임
+    const t = c ? short(c.textContent).replace(/^확정 자료\s*/, "").replace(/까지$/, "").replace(/^공식\s*/, "").replace(/^최신\s*/, "") : "";
+    m.textContent = t ? `확정 자료 ${t}까지` : "";
+    m.title = t ? `기상청이 확정한 관측 자료(ASOS)는 ${t}(KST)까지 나와 있어요. 확정 자료는 하루 이틀 늦게 나오고, 지금 날씨는 실황으로 따로 보여 드려요.` : "";
+    m.setAttribute("aria-label", t ? `기상청 확정 관측자료 ${t}까지` : "기상청 확정 관측자료가 있는 마지막 시각");
   }
   window.NWFold = { refresh, setOpen: (id, v) => { const r = REG.find((x) => x.id === id); if (r) setOpen(r, v); }, isOpen: (id) => !!open.get(id) };
   const chips = document.getElementById("phChips");

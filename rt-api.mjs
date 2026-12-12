@@ -460,12 +460,15 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
       return { id: label.id, q, value: v, unit: "℃", answer: word, diffLevel: describeDifference("ta", d0), kind: [...kinds].join("+"), periods, basis: label.basis };
     }
     const hrs = (d, a, b) => Array.from({ length: b - a + 1 }, (_, i) => [d, a + i]);
+    // 계절에 맞는 질문: 겨울(11~3월) '더울까?' → '덜 추울까?', 여름(6~9월) '추울까?' → '덜 더울까?'
+    const mon = Number(k.ymd.slice(5, 7));
+    const sq = (q) => (mon >= 11 || mon <= 3 ? q.replace("평소보다 더울까?", "평소보다 덜 추울까?") : mon >= 6 && mon <= 9 ? q.replace("평소보다 추울까?", "평소보다 덜 더울까?") : q);
     const out = [];
     const amDay = k.hour > 9 ? addDays(k.ymd, 1) : k.ymd, pmDay = k.hour > 20 ? addDays(k.ymd, 1) : k.ymd;
-    out.push(span({ id: "commute-am", basis: `${amDay} 7~9시 평균기온` }, `${amDay === k.ymd ? "오늘" : "내일"} 출근길(7~9시)은 평소보다 더울까?`, hrs(amDay, 7, 9)));
-    out.push(span({ id: "commute-pm", basis: `${pmDay} 18~20시 평균기온` }, `${pmDay === k.ymd ? "오늘" : "내일"} 퇴근길(18~20시)은 평소보다 추울까?`, hrs(pmDay, 18, 20)));
+    out.push(span({ id: "commute-am", basis: `${amDay} 7~9시 평균기온` }, sq(`${amDay === k.ymd ? "오늘" : "내일"} 출근길(7~9시)은 평소보다 더울까?`), hrs(amDay, 7, 9)));
+    out.push(span({ id: "commute-pm", basis: `${pmDay} 18~20시 평균기온` }, sq(`${pmDay === k.ymd ? "오늘" : "내일"} 퇴근길(18~20시)은 평소보다 추울까?`), hrs(pmDay, 18, 20)));
     const nightDay = k.hour < 6 ? addDays(k.ymd, -1) : k.ymd;
-    out.push(span({ id: "tonight", basis: `${nightDay} 21시~다음 날 6시 평균기온` }, "오늘 밤은 평소보다 더울까?", [...hrs(nightDay, 21, 23), ...hrs(addDays(nightDay, 1), 0, 6)]));
+    out.push(span({ id: "tonight", basis: `${nightDay} 21시~다음 날 6시 평균기온` }, sq("오늘 밤은 평소보다 더울까?"), [...hrs(nightDay, 21, 23), ...hrs(addDays(nightDay, 1), 0, 6)]));
     // 주말(가장 가까운 토·일; 오늘이 토·일이면 이번 주말)
     const dow = new Date(`${k.ymd}T00:00:00Z`).getUTCDay();
     const sat = dow === 0 ? addDays(k.ymd, -1) : addDays(k.ymd, (6 - dow + 7) % 7);

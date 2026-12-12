@@ -70,10 +70,12 @@
     return `<section class="card rh-hero${stale ? " is-stale" : ""}" aria-label="지금 날씨">
       <p class="rh-meta">${esc(d.station.name)} · ${esc(c.time.slice(11, 16))} 실황 ${stale ? `<span class="rt-badge bad">지연</span>` : `<span class="rt-badge ok">최신</span>`}</p>
       <div class="rh-main"><div><p class="rh-temp">${v.ta}<span>℃</span></p><p class="rh-sky" id="rhSky"></p></div>
-        <div class="rh-side">${p && p.mean != null ? `<b class="rh-diff ${p.diff > 0 ? "up" : p.diff < 0 ? "down" : ""}">${sg(p.diff)}</b><small>${esc(nm(p))} 같은 시기 이 시각 평균 ${p.mean}℃</small>${others(c.compare?.ta).map((o) => `<small>${esc(nm(o))} ${o.mean == null ? "비교 데이터 부족" : `${o.mean}℃(<b class="${o.diff > 0 ? "up" : o.diff < 0 ? "down" : ""}">${sg(o.diff)}</b>)`}</small>`).join("")}` : `<small class="rt-ins">${esc(p ? nm(p) + " " : "")}${esc(p?.statusText || "비교 데이터 부족")}</small>`}
+        <div class="rh-side">${p && p.mean != null ? `<b class="rh-diff ${p.diff > 0 ? "up" : p.diff < 0 ? "down" : ""}">${sg(p.diff)}</b><small>${esc(nm(p))} 같은 시기 이 시각 평균 ${p.mean}℃</small>` : `<small class="rt-ins">${esc(p ? nm(p) + " " : "")}${esc(p?.statusText || "비교 데이터 부족")}</small>`}
+          ${d.day?.max?.value != null || d.day?.min?.value != null ? `<small title="실황(지금 기온)과 따로, 단기예보 발표 당시의 오늘 최저·최고 예보입니다">오늘 최저 ${d.day.min.value ?? "–"}℃ / 최고 ${d.day.max.value ?? "–"}℃ <span class="rt-badge fc">예보${(d.day.max.base || d.day.min.base) ? ` ${esc(String(d.day.max.base || d.day.min.base).slice(11, 16))} 발표` : ""}</span></small>` : ""}
+          <details class="rh-more"><summary>습도·바람·다른 기간 비교</summary>
           <small>습도 ${v.hm ?? "–"}% · ${esc(v.windDir || "")} ${v.ws ?? "–"}m/s${v.rn1 ? ` · 1시간 ${v.rn1}mm` : ""}</small>
-          ${window.RTAct && RTAct.loadInterests().chill ? RTAct.chillHtml(v.ta, v.ws) : ""}
-          ${d.day?.max?.value != null || d.day?.min?.value != null ? `<small title="실황(지금 기온)과 따로, 단기예보 발표 당시의 오늘 최저·최고 예보입니다">오늘 최저 ${d.day.min.value ?? "–"}℃ / 최고 ${d.day.max.value ?? "–"}℃ <span class="rt-badge fc">예보${(d.day.max.base || d.day.min.base) ? ` ${esc(String(d.day.max.base || d.day.min.base).slice(11, 16))} 발표` : ""}</span></small>` : ""}</div></div>
+          ${p && p.mean != null ? others(c.compare?.ta).map((o) => `<small>${esc(nm(o))} ${o.mean == null ? "비교 데이터 부족" : `${o.mean}℃(<b class="${o.diff > 0 ? "up" : o.diff < 0 ? "down" : ""}">${sg(o.diff)}</b>)`}</small>`).join("") : ""}
+          ${window.RTAct && RTAct.loadInterests().chill ? RTAct.chillHtml(v.ta, v.ws) : ""}</details></div></div>
       <h2 class="rh-line">${line}</h2><p class="rh-story" id="rhStory"></p><div class="rh-storyviz" id="rhStoryViz" hidden></div>
       ${meter}
       <p class="rh-wear" id="rhTip" hidden></p>
