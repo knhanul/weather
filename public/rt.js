@@ -39,7 +39,7 @@
     const r = await (window.NWPre?.stations || fetch("/api/stations").then((x) => x.json())).catch(() => []);
     const list = Array.isArray(r) ? r : r.data || r.stations || [];
     state.stations = list.filter((s) => s.enabled !== false);
-    if (window.NWArea) NWArea.set(state.stations);
+    if (window.NWArea) window.NWArea.set(state.stations);
   }
   async function show() {
     const root = $("today");
@@ -59,7 +59,7 @@
     await loadStations();
     state.station = pickStation();
     // 지점이 많아져서 권역(8곳 대표) 묶음으로 보여 줌
-    $("rtStation").innerHTML = window.NWArea ? NWArea.optionsHtml(state.stations, state.station) : state.stations.map((s) => `<option value="${esc(s.station_id)}"${String(s.station_id) === state.station ? " selected" : ""}>${esc(s.station_name)}(${esc(s.station_id)})</option>`).join("");
+    $("rtStation").innerHTML = window.NWArea ? window.NWArea.optionsHtml(state.stations, state.station) : state.stations.map((s) => `<option value="${esc(s.station_id)}"${String(s.station_id) === state.station ? " selected" : ""}>${esc(s.station_name)}(${esc(s.station_id)})</option>`).join("");
     renderBasis();
     load();
   }

@@ -61,9 +61,9 @@
     if (!box || !sim) return;
     const me = window.RT?.station?.() || "108";
     // 권역: 이야기·닮은 날은 지난 기록으로 만드니 권역 대표 지점(처음 8곳) 자료로 — 대표가 아닌 지점이면 '○○권 이야기' 안내를 붙임
-    const st = window.NWArea ? NWArea.hubOf(me) : me;
-    const areaNote = window.NWArea ? NWArea.noteHtml(me) : "";
-    const areaTitle = areaNote ? `${esc(NWArea.areaName(me))} 이야기 ` : "";
+    const st = window.NWArea ? window.NWArea.hubOf(me) : me;
+    const areaNote = window.NWArea ? window.NWArea.noteHtml(me) : "";
+    const areaTitle = areaNote ? `${esc(window.NWArea.areaName(me))} 이야기 ` : "";
     const withNote = (html, title) => (areaNote ? html.replace(/<h2>[^<]*/, (h) => (title ? `<h2>${title}` : h)).replace("</h2>", `</h2>${areaNote}`) : html);
     // 이야기는 선택한 기준(basis)을 따름 — 전체 비교(cmp)는 대표 기준 1990년 이후(all)
     const bv = window.NWBasis ? (NWBasis.today ? NWBasis.today() : NWBasis.get()) : "cmp";

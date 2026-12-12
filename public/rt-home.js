@@ -235,7 +235,7 @@
     get("/api/rt/nation-hours").then((r) => { if (my === seq) pv("nat", natPv(r)); }).catch(() => {});
     lazy("rhNation", (el) => get("/api/rt/nation-hours").then((r) => { if (my !== seq) return; NAT.data = r; NAT.sel = null; nationPaint(st); }).catch((e) => { if (el.isConnected) el.innerHTML = `<h2>지금 전국은?</h2><p class="rt-ins">자료 없음 — ${esc(e.message)}</p>`; }));
     lazy("rhLife", (el) => get(`/api/rt/life?station=${st}`).then((l) => { if (my !== seq || !el.isConnected) return; const lh = lifeHtml(l); if (lh) el.innerHTML = lh; else el.hidden = true; }).catch(() => { if (el.isConnected) el.hidden = true; }));
-    lazy("rhHist", (el) => get(`/api/rt/similar?station=${window.NWArea ? NWArea.hubOf(st) : st}&day=today`).catch(() => null).then((s) => { if (my === seq && el.isConnected) { el.innerHTML = histHtml(t, s); pv("past", pastPv(s)); } }));
+    lazy("rhHist", (el) => get(`/api/rt/similar?station=${window.NWArea ? window.NWArea.hubOf(st) : st}&day=today`).catch(() => null).then((s) => { if (my === seq && el.isConnected) { el.innerHTML = histHtml(t, s); pv("past", pastPv(s)); } }));
     const fv = await get(`/api/rt/forecast?station=${st}`).catch(() => null);
     if (my !== seq || !document.getElementById("rhHours")) return;
     document.getElementById("rhHours").innerHTML = fv ? hoursHtml(fv) : `<p class="rt-ins">예보를 불러오지 못했습니다</p>`;
