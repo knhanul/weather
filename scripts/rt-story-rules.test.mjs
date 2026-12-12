@@ -71,7 +71,7 @@ test("러닝 판정: 결측은 '판단 보류', 0 은 값, 알려진 실패는 �
   const f = runningJudgement({ ta: 18, rn1: 0.5, ws: null }, c);
   assert.equal(f.status, "fail"); // 비가 확인되면 풍속이 없어도 실패
   assert.equal(f.answer, "조건에 맞지 않음 — 비");
-  assert.equal(runningJudgement({ ta: 30, rn1: 0, ws: 7 }, c).answer, "조건에 맞지 않음 — 기온이 높음·바람");
+  assert.equal(runningJudgement({ ta: 30, rn1: 0, ws: 7 }, c).answer, "조건에 맞지 않음 — 기온 30℃ — 기준 25℃보다 높음·바람");
   assert.equal(runningJudgement({ ta: 18, rn1: null, ws: null }, c).answer, "강수 자료가 없고 풍속 자료가 없어 판단 보류");
   assert.equal(runningJudgement({ ta: null, rn1: 0, ws: 1 }, c).status, "unknown");
 });

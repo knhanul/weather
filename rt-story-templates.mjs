@@ -65,7 +65,7 @@ export function describeDifference(metric, delta, ctx = {}) {
 function describeRain({ percentile = null, samplesOk = false, mean = null } = {}) {
   if (!samplesOk || percentile == null) return { metric: "rn", level: null, phrase: null, note: "강수 비교 표본 부족 — 양만 표시" };
   const level = percentile >= RAIN_PCT_LEVELS.veryMany ? "veryMany" : percentile >= RAIN_PCT_LEVELS.many ? "many" : null;
-  return { metric: "rn", level, percentile, phrase: level === "veryMany" ? "보유 표본에서 매우 많은 편" : level === "many" ? "많은 편" : null, ratio: null, note: mean === 0 ? "평균이 0mm라 배수·증감률을 계산하지 않음" : null };
+  return { metric: "rn", level, percentile, phrase: level === "veryMany" ? "이맘때로는 매우 많은 편" : level === "many" ? "많은 편" : null, ratio: null, note: mean === 0 ? "평균이 0mm라 배수·증감률을 계산하지 않음" : null };
 }
 // 생활 문구용: '평소보다 꽤 더워요(+3.2℃)' — 숫자는 그대로 붙임
 export function warmWord(delta, { hot = "더워요", cold = "추워요", same = "평소와 비슷해요", prefix = "평소보다" } = {}) {

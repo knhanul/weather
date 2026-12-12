@@ -16,7 +16,7 @@ export function judgeConditions(checks) {
 // 지금 러닝(산책·러닝 기본 조건) — 실황 값 v{ta,rn1,ws}, cond = OUTDOOR_DEFAULT 모양
 export function runningJudgement(v, cond) {
   const checks = [
-    { id: "ta", label: "기온", value: v?.ta, test: (t) => t >= cond.tmin && t <= cond.tmax, failText: (t) => (t < cond.tmin ? "기온이 낮음" : "기온이 높음"), missingText: "기온 자료가 없어" },
+    { id: "ta", label: "기온", value: v?.ta, test: (t) => t >= cond.tmin && t <= cond.tmax, failText: (t) => (t < cond.tmin ? `기온 ${t}℃ — 기준 ${cond.tmin}℃보다 낮음` : `기온 ${t}℃ — 기준 ${cond.tmax}℃보다 높음`), missingText: "기온 자료가 없어" },
   ];
   if (cond.dry) checks.push({ id: "rain", label: "비", value: v?.rn1, test: (r) => r < 0.1, failText: () => "비", missingText: "강수 자료가 없어" });
   if (cond.wind !== null && cond.wind !== undefined) checks.push({ id: "wind", label: "바람", value: v?.ws, test: (w) => w <= cond.wind, failText: () => "바람", missingText: "풍속 자료가 없어" });

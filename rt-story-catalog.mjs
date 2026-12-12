@@ -72,50 +72,50 @@ const rangeNote = (f, unit) => (f?.outOfRange === "high" ? ` 보유 비교 표�
 // ---------------------------------------------------------------- 문장 틀(7장: 규칙마다 3개, 상태에 맞는 것만, 결정적 선택). 제목은 쉬운 말, 본문에 숫자, method 는 접힘 설명
 export const TPL = {
   H01: [
-    { id: "a", title: "지금 공기가 평소보다 {levelWord} 건조해요", when: (f) => f.state === "dry" && f.levelWord, text: "{hour}시 습도 {hm}% — 같은 시기 같은 시각 평균 {mean}%보다 {abs}%p 낮아요. 비교 표본 {N}개 중 낮은 쪽 {loPct}%.{rangeNote}" },
+    { id: "a", title: "지금 공기가 평소보다 {levelWord} 건조해요", when: (f) => f.state === "dry" && f.levelWord, text: "{hour}시 습도 {hm}% — 같은 시기 같은 시각 평균 {mean}%보다 {abs}%p 낮아요. 과거 자료 {N}개 중 낮은 쪽 {loPct}%.{rangeNote}" },
     { id: "b", title: "이 시각치고 꽤 건조한 공기", when: (f) => f.state === "dry", text: "습도 {hm}%. {range}년 같은 시기(±7일) {hour}시 관측 {N}개 중 이보다 낮았던 경우는 {loPct}%였어요.{rangeNote}" },
-    { id: "c", title: "건조해요 — 보습·불씨 조심", when: (f) => f.state === "dry", text: "{hour}시 습도 {hm}%, 이맘때 같은 시각 평균은 {mean}%예요(표본 {N}개).{rangeNote}" },
-    { id: "d", title: "지금 공기가 평소보다 {levelWord} 눅눅해요", when: (f) => f.state === "humid" && f.levelWord, text: "{hour}시 습도 {hm}% — 같은 시기 같은 시각 평균 {mean}%보다 {abs}%p 높아요. 비교 표본 {N}개 중 높은 쪽 {hiPct}%.{rangeNote}" },
+    { id: "c", title: "건조해요 — 보습·불씨 조심", when: (f) => f.state === "dry", text: "{hour}시 습도 {hm}%, 이맘때 같은 시각 평균은 {mean}%예요(과거 자료 {N}개).{rangeNote}" },
+    { id: "d", title: "지금 공기가 평소보다 {levelWord} 눅눅해요", when: (f) => f.state === "humid" && f.levelWord, text: "{hour}시 습도 {hm}% — 같은 시기 같은 시각 평균 {mean}%보다 {abs}%p 높아요. 과거 자료 {N}개 중 높은 쪽 {hiPct}%.{rangeNote}" },
     { id: "e", title: "이 시각치고 습한 공기", when: (f) => f.state === "humid", text: "습도 {hm}%. {range}년 같은 시기(±7일) {hour}시 관측 {N}개 중 이보다 높았던 경우는 {hiPct}%였어요.{rangeNote}" },
-    { id: "f", title: "눅눅해요 — 빨래는 실내 건조가 더딜 수 있어요", when: (f) => f.state === "humid", text: "{hour}시 습도 {hm}%, 이맘때 같은 시각 평균은 {mean}%예요(표본 {N}개).{rangeNote}" },
+    { id: "f", title: "눅눅해요 — 빨래는 실내 건조가 더딜 수 있어요", when: (f) => f.state === "humid", text: "{hour}시 습도 {hm}%, 이맘때 같은 시각 평균은 {mean}%예요(과거 자료 {N}개).{rangeNote}" },
   ],
   W01: [
-    { id: "a", title: "바람이 평소보다 {levelWord} 강해요", when: (f) => f.levelWord, text: "{hour}시 풍속 {ws}m/s — 같은 시기 같은 시각 평균 {mean}m/s보다 {abs}m/s 강해요. 표본 {N}개 중 높은 쪽 {hiPct}%.{rangeNote}" },
+    { id: "a", title: "바람이 평소보다 {levelWord} 강해요", when: (f) => f.levelWord, text: "{hour}시 풍속 {ws}m/s — 같은 시기 같은 시각 평균 {mean}m/s보다 {abs}m/s 강해요. 과거 자료 {N}개 중 높은 쪽 {hiPct}%.{rangeNote}" },
     { id: "b", title: "이 시각치고 바람이 센 편이에요", text: "풍속 {ws}m/s. {range}년 같은 시기(±7일) {hour}시 관측 {N}개 중 이보다 강했던 경우는 {hiPct}%였어요.{rangeNote}" },
-    { id: "c", title: "바람 부는 {dayPart} — 체감은 더 쌀쌀할 수 있어요", text: "{hour}시 풍속 {ws}m/s, 이맘때 같은 시각 평균 {mean}m/s(표본 {N}개).{rangeNote}" },
+    { id: "c", title: "바람 부는 {dayPart} — 체감은 더 쌀쌀할 수 있어요", text: "{hour}시 풍속 {ws}m/s, 이맘때 같은 시각 평균 {mean}m/s(과거 자료 {N}개).{rangeNote}" },
   ],
   T01: [
-    { id: "a", title: "{dayWord}은 낮과 밤 기온 차가 커요", when: (f) => f.state === "big", text: "{dayWord} 최고 {max}℃·최저 {min}℃ 예보, 일교차 {d}℃. 같은 시기 일교차 평균은 {mean}℃이고, 표본 {N}개 중 이보다 컸던 날은 {hiPct}%예요." },
+    { id: "a", title: "{dayWord}은 낮과 밤 기온 차가 커요", when: (f) => f.state === "big", text: "{dayWord} 최고 {max}℃·최저 {min}℃ 예보, 일교차 {d}℃. 같은 시기 일교차 평균은 {mean}℃이고, 과거 자료 {N}개 중 이보다 컸던 날은 {hiPct}%예요." },
     { id: "b", title: "{dayWord} 아침저녁엔 겉옷이 필요해요", when: (f) => f.state === "big", text: "일교차 {d}℃(최고 {max}℃, 최저 {min}℃ 예보) — 이맘때 평균 일교차 {mean}℃보다 커요." },
-    { id: "c", title: "{dayWord}, 일교차 {d}℃ 예보", when: (f) => f.state === "big", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 높은 쪽 {hiPct}%예요(표본 {N}개)." },
-    { id: "d", title: "{dayWord}은 하루 종일 기온이 비슷해요", when: (f) => f.state === "small", text: "{dayWord} 최고 {max}℃·최저 {min}℃ 예보, 일교차 {d}℃. 같은 시기 평균 일교차 {mean}℃보다 작고, 표본 {N}개 중 이보다 작았던 날은 {loPct}%예요." },
+    { id: "c", title: "{dayWord}, 일교차 {d}℃ 예보", when: (f) => f.state === "big", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 높은 쪽 {hiPct}%예요(과거 자료 {N}개)." },
+    { id: "d", title: "{dayWord}은 하루 종일 기온이 비슷해요", when: (f) => f.state === "small", text: "{dayWord} 최고 {max}℃·최저 {min}℃ 예보, 일교차 {d}℃. 같은 시기 평균 일교차 {mean}℃보다 작고, 과거 자료 {N}개 중 이보다 작았던 날은 {loPct}%예요." },
     { id: "e", title: "{dayWord}은 낮과 밤 기온 차가 작아요", when: (f) => f.state === "small", text: "일교차 {d}℃(최고 {max}℃, 최저 {min}℃ 예보) — 이맘때 평균 {mean}℃보다 작아요." },
-    { id: "f", title: "{dayWord}, 일교차 {d}℃ 예보", when: (f) => f.state === "small", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 낮은 쪽 {loPct}%예요(표본 {N}개)." },
+    { id: "f", title: "{dayWord}, 일교차 {d}℃ 예보", when: (f) => f.state === "small", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 낮은 쪽 {loPct}%예요(과거 자료 {N}개)." },
   ],
   T02: [
-    { id: "a", title: "{dayWord} 아침, 이맘때보다 {levelWord} 쌀쌀해요", when: (f) => f.levelWord, text: "{dayWord} 최저 {min}℃ 예보 — 같은 시기 최저기온 평균 {mean}℃보다 {abs}℃ 낮아요. 표본 {N}개 중 낮은 쪽 {loPct}%.{nearText}" },
+    { id: "a", title: "{dayWord} 아침, 이맘때보다 {levelWord} 쌀쌀해요", when: (f) => f.levelWord, text: "{dayWord} 최저 {min}℃ 예보 — 같은 시기 최저기온 평균 {mean}℃보다 {abs}℃ 낮아요. 과거 자료 {N}개 중 낮은 쪽 {loPct}%.{nearText}" },
     { id: "b", title: "{dayWord} 아침은 이 시기치고 추운 편", text: "최저 {min}℃ 예보. {range}년 같은 시기(±7일) 최저기온 {N}개 중 이보다 낮았던 날은 {loPct}%예요.{nearText}" },
     { id: "c", title: "{dayWord} 아침, 따뜻하게 입으세요", text: "최저 {min}℃ 예보, 이맘때 평균 최저 {mean}℃.{nearText}" },
   ],
   R01: [
     { id: "a", title: "비 없는 날이 {n}일째 이어져요", text: "{lastWord}까지 {n}일 연속 일강수량 0.1mm 미만. 같은 시기 같은 날짜에 끝나는 연속 무강수 일수 {N}개 중 이보다 길었던 경우는 {hiPct}%예요." },
-    { id: "b", title: "{n}일째 마른 날씨", text: "일강수량 0.1mm 이상인 날이 {n}일 동안 없었어요({lastWord}까지). 이맘때 평균 연속 일수는 {mean}일이에요(표본 {N}개)." },
+    { id: "b", title: "{n}일째 마른 날씨", text: "일강수량 0.1mm 이상인 날이 {n}일 동안 없었어요({lastWord}까지). 이맘때 평균 연속 일수는 {mean}일이에요(과거 자료 {N}개)." },
     { id: "c", title: "한동안 비 소식이 없었어요", text: "{n}일 연속 무강수(공식 일자료, {lastWord}까지) — {range}년 같은 시기 분포에서 높은 쪽 {hiPct}%." },
   ],
   R02: [
     { id: "a", title: "비 오는 날이 {n}일째 이어져요", text: "{lastWord}까지 {n}일 연속 일강수량 0.1mm 이상. 같은 시기 같은 날짜에 끝나는 연속 강수 일수 {N}개 중 이보다 길었던 경우는 {hiPct}%예요." },
-    { id: "b", title: "{n}일 내리 비가 왔어요", text: "{lastWord}까지 {n}일 연속 비(일강수량 0.1mm 이상). 이맘때 평균 연속 일수는 {mean}일이에요(표본 {N}개)." },
+    { id: "b", title: "{n}일 내리 비가 왔어요", text: "{lastWord}까지 {n}일 연속 비(일강수량 0.1mm 이상). 이맘때 평균 연속 일수는 {mean}일이에요(과거 자료 {N}개)." },
     { id: "c", title: "궂은 날이 길어지고 있어요", text: "{n}일 연속 강수(공식 일자료, {lastWord}까지) — {range}년 같은 시기 분포에서 높은 쪽 {hiPct}%." },
   ],
   R03: [
-    { id: "a", title: "최근 7일 동안 비가 많이 왔어요", text: "{fromWord}~{lastWord} 7일 강수량 {sum}mm — 같은 시기 7일 합 평균 {mean}mm. 표본 {N}개 중 높은 쪽 {hiPct}%예요.{rangeNote}" },
+    { id: "a", title: "최근 7일 동안 비가 많이 왔어요", text: "{fromWord}~{lastWord} 7일 강수량 {sum}mm — 같은 시기 7일 합 평균 {mean}mm. 과거 자료 {N}개 중 높은 쪽 {hiPct}%예요.{rangeNote}" },
     { id: "b", title: "한 주 사이 이맘때보다 많은 비", text: "최근 7일 합 {sum}mm({fromWord}~{lastWord}, 공식 일자료). {range}년 같은 시기 7일 합 분포에서 {phrase}.{rangeNote}" },
-    { id: "c", title: "최근 7일 강수량 {sum}mm", text: "이맘때 7일 합 평균은 {mean}mm이고, 표본 {N}개 중 이보다 많았던 경우는 {hiPct}%예요.{rangeNote}" },
+    { id: "c", title: "최근 7일 강수량 {sum}mm", text: "이맘때 7일 합 평균은 {mean}mm이고, 과거 자료 {N}개 중 이보다 많았던 경우는 {hiPct}%예요.{rangeNote}" },
   ],
   R04: [
     { id: "a", title: "지금 비가 와요 — 이 시각 비로는 많은 편", when: (f) => f.state === "rare", text: "{hour}시 1시간 강수량 {rn}mm. 같은 시기 같은 시각 비가 온 시간 {N}개 중 높은 쪽 {hiPct}%예요(비 온 시간 평균 {mean}mm).{shareText}{rangeNote}" },
     { id: "b", title: "지금 내리는 비, 이맘때 비치고 굵어요", when: (f) => f.state === "rare", text: "1시간 {rn}mm({hour}시). 비가 온 시간만 모은 분포({range}년, {N}개)에서 {phrase}.{shareText}{rangeNote}" },
-    { id: "c", title: "우산 챙기세요 — 지금 비가 꽤 와요", when: (f) => f.state === "rare", text: "{hour}시 1시간 {rn}mm, 같은 시기 비 온 시간 평균 {mean}mm보다 많아요(표본 {N}개).{shareText}{rangeNote}" },
+    { id: "c", title: "우산 챙기세요 — 지금 비가 꽤 와요", when: (f) => f.state === "rare", text: "{hour}시 1시간 {rn}mm, 같은 시기 비 온 시간 평균 {mean}mm보다 많아요(과거 자료 {N}개).{shareText}{rangeNote}" },
     { id: "d", title: "지금 비가 와요", when: (f) => f.state === "plain" && f.rn != null, text: "{hour}시 1시간 강수량 {rn}mm.{shareText}{noteText}" },
     { id: "e", title: "지금 비 소식 — 우산 챙기세요", when: (f) => f.state === "plain" && f.rn != null, text: "{hour}시 실황 1시간 {rn}mm.{shareText}{noteText}" },
     { id: "f", title: "지금 {ptyWord}가 와요", when: (f) => f.state === "plain", text: "{hour}시 실황 강수형태 {pty}.{amountText}{shareText}{noteText}" },
@@ -138,7 +138,7 @@ export const TPL = {
   T03: [
     { id: "a", title: "{whenWord} 기온이 빠르게 {dirWord}요", text: "{fromHour}시 {from}℃ → {toHour}시 {to}℃, 3시간에 {abs}℃ {dirWord}요({kindText}). 같은 시기 같은 시각 3시간 변화 {N}개 중 {sideText} {sidePct}%.{rangeNote}" },
     { id: "b", title: "{whenWord} 3시간 사이 {abs}℃ {dirShort}", text: "{fromHour}~{toHour}시 {from}→{to}℃({kindText}). 이맘때 같은 시각 3시간 변화 평균 {mean}℃.{rangeNote}" },
-    { id: "c", title: "{whenWord} 기온 변화 주의 — {dirAdvice}", text: "{fromHour}시부터 3시간 동안 {abs}℃ {dirShort}({from}→{to}℃, {kindText}). 표본 {N}개 중 {sideText} {sidePct}%.{rangeNote}" },
+    { id: "c", title: "{whenWord} 기온 변화 주의 — {dirAdvice}", text: "{fromHour}시부터 3시간 동안 {abs}℃ {dirShort}({from}→{to}℃, {kindText}). 과거 자료 {N}개 중 {sideText} {sidePct}%.{rangeNote}" },
   ],
   L01: [
     { id: "a", title: "{whenWord} {legWord}에 비 예보 — 우산 챙기세요", when: (f) => f.state === "pty", text: "{legWord}({span}) 강수형태 {ptyList} 예보 시간: {hoursText}.{popText} {source} {base} 발표." },
@@ -263,7 +263,7 @@ function T02(ctx) {
   const near = cmp.min && d.min <= cmp.min.value + R.nearMin;
   if (!(f.p <= R.p || near)) return res(false, "조건 밖");
   const dd = describeDifference("ta", cmp.diff);
-  const facts = { ...f, min: d.min, abs: Math.abs(cmp.diff), dayWord: dayWord(date, ctx.ymd), levelWord: dd && dd.direction === "down" && dd.level !== "similar" ? dd.levelWord : null, nearText: near ? ` 같은 시기 보유 표본 가장 낮은 값(${cmp.min.value}℃, ${cmp.min.date})에 1℃ 이내인 예보예요(예보값이라 기록으로 말하지 않음).` : "" };
+  const facts = { ...f, min: d.min, abs: Math.abs(cmp.diff), dayWord: dayWord(date, ctx.ymd), levelWord: dd && dd.direction === "down" && dd.level !== "similar" ? dd.levelWord : null, nearText: near ? ` 이맘때 가장 낮았던 값(${cmp.min.value}℃, ${cmp.min.date})에 1℃ 이내인 예보예요(예보값이라 기록으로 말하지 않음).` : "" };
   return res(true, near ? "near-low" : "low", make(ctx, "T02", `${ctx.sid}|T02|${date}`, facts, { topic: "temperature", lifeDecision: "morning", path: "stat", kind: "예보", U: Math.max(Ulo(f.p), near ? 0.9 : 0), A: LV.decision, T: timeValue({ startW: `${date} 06:00`, nowW: ctx.nowW }), samples: f.N, minSamples: MIN_SAMPLES_RANK, material: { date, min: roundTo(d.min, 1), near: !!near }, basis: `단기예보 최저 ${String(d.minBase || "").slice(0, 16)} 발표 vs ASOS 공식 일자료`, lifeSlot: true, chart: { type: "range", focus: "min", date, unit: "℃", valueKind: "fcst", max: fin(d.max) ? d.max : null, min: d.min, meanMax: dailyCompare(ctx.store, date, "max")[ctx.bi ?? 0].mean, meanMin: cmp.mean, lowest: cmp.min?.value ?? null, lowestDate: cmp.min?.date ?? null, p10: f.p10, N: f.N, range: f.range } }));
 }
 function streak(ctx, ruleId, wetSide) {
