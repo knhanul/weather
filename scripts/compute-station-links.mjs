@@ -9,6 +9,8 @@ import { poolOptions } from "../db-mysql.mjs";
 const COASTAL = new Set("90 102 104 105 106 112 115 129 130 138 140 152 155 159 162 165 168 169 170 184 185 188 189 192 201 236 243 252 253 255 257 258 259 260 261 262 263 264 271 277 279 281 283 284 285 288 289 294 295".split(" "));
 const DRY = process.env.DRY_RUN === "1";
 const MIN_OVERLAP_DAYS = 1000;
+// 대체 후보는 과거 기록이 긴 지점만(1990년 이전부터 일자료) — 짧은 지점끼리 사슬처럼 이어지지 않게(예: 파주→동두천 방지)
+const LONG_FROM = process.env.LONG_FROM || "1990-12-31";
 const rad = (d) => (d * Math.PI) / 180;
 export function distKm(a, b) {
   const dLat = rad(b.latitude - a.latitude), dLon = rad(b.longitude - a.longitude);
@@ -50,7 +52,7 @@ for (const s of stations) {
   if (!me) continue;
   const cands = [];
   for (const o of stations) {
-    if (o.station_id === s.station_id || !(first.get(o.station_id) < first.get(s.station_id)) || (o.data_mode || "full") !== "full") continue;
+    if (o.station_id === s.station_id || !(first.get(o.station_id) < first.get(s.station_id)) || first.get(o.station_id) > LONG_FROM || (o.data_mode || "full") !== "full") continue;
     const oc = STATION_COORDS[o.station_id];
     if (!oc) continue;
     const c = compare(data.get(s.station_id), data.get(o.station_id));
