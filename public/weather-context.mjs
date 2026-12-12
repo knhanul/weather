@@ -257,6 +257,7 @@ export function mountWeatherContext(
   }<div class="wc-result" role="status" aria-live="polite">관측 자료를 확인하는 중…</div>`;
   const out = root.querySelector(".wc-result"),
     form = root.querySelector("form");
+  let usedPre = false;
   async function load() {
     const seq = ++request;
     abort?.abort();
@@ -282,7 +283,10 @@ export function mountWeatherContext(
       }
     }
     try {
-      const d = await get(`/api/stats/context-${mode}?${q}`, signal);
+      // 첫 화면: 문서 머리(index.html)에서 미리 받아 둔 같은 지점 자료가 있으면 한 번만 그대로 씀
+      const pre = mode === "today" && !usedPre && globalThis.NWPre?.ctx && String(globalThis.NWPre.nowStation) === String(q.get("station")) ? globalThis.NWPre.ctx : null;
+      usedPre = true;
+      const d = pre ? await pre.catch(() => get(`/api/stats/context-${mode}?${q}`, signal)) : await get(`/api/stats/context-${mode}?${q}`, signal);
       if (stopped || seq !== request) return;
       out.innerHTML =
         mode === "today" ? recentHtml(d) : mode === "battle" ? battleHtml(d) : seasonHtml(d);

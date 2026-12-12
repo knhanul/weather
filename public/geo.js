@@ -194,7 +194,7 @@
   async function permission() {
     try { return (await navigator.permissions.query({ name: "geolocation" })).state; } catch { return "prompt"; }
   }
-  const STATION_PAGES = new Set(["dash", "questions", "hourly", "daily"]);
+  const STATION_PAGES = new Set(["today", "forecast", "dash", "questions", "hourly", "daily"]); // 오늘 날씨·앞으로 날씨도 위치 안내(2026-12-12)
   let started = false;
   // 첫 화면 준비가 끝난 뒤 한 번: 권한이 이미 '허용'이면 조용히 위치 사용(직접 고른 지점이 없을 때), 아니면 안내 띄우기 판단
   async function start() {

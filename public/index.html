@@ -25,7 +25,7 @@
       function j(u) { return fetch(u).then(function (r) { return r.json().then(function (d) { if (!r.ok || d.ok === false) throw new Error(d.message || "HTTP " + r.status); return d; }); }); }
       var P = { guess: guess };
       if (today || fc) { P.stations = fetch("/api/stations").then(function (r) { return r.json(); }); P.stations.catch(function () {}); }
-      if (today) { P.nowStation = guess(); P.now = j("/api/rt/now?station=" + encodeURIComponent(P.nowStation)); P.now.catch(function () {}); }
+      if (today) { P.nowStation = guess(); P.now = j("/api/rt/now?station=" + encodeURIComponent(P.nowStation)); P.now.catch(function () {}); P.ctx = j("/api/stats/context-today?station=" + encodeURIComponent(P.nowStation) + "&basis=grid-v1"); P.ctx.catch(function () {}); }
       if (fc) { P.fcStation = guess(); P.fc = j("/api/rt/forecast?station=" + encodeURIComponent(P.fcStation)); P.fc.catch(function () {}); }
       window.NWPre = P;
     })();
@@ -3237,14 +3237,14 @@
     // 대시보드 자료가 늦거나 실패해도 다른 화면은 그대로 뜨게
     // 기본 지점(geo.js): 지금 화면의 지점, 나중에 정해진 기본 지점(위치·내 계정) 반영 — 주소에 지점을 넣었거나 직접 고른 뒤에는 바꾸지 않음
     if (window.NWStation) {
-      NWStation.current = () => (currentPage === "sday" && window.DateDay ? DateDay.station() : currentPage === "hourly" ? $("hStation").value : currentPage === "daily" ? $("dStation").value : currentPage === "questions" || (currentPage === "dash" && !/^#\/(stats\/overview)?(\?|$)/.test(location.hash || "#/")) ? (window.Stats && Stats.station && Stats.station()) || dashState.station : dashState.station);
+      NWStation.current = () => (currentPage === "today" && window.RT && RT.station ? RT.station() : currentPage === "forecast" ? new URLSearchParams((location.hash.split("?")[1]) || "").get("station") || null : currentPage === "sday" && window.DateDay ? DateDay.station() : currentPage === "hourly" ? $("hStation").value : currentPage === "daily" ? $("dStation").value : currentPage === "questions" || (currentPage === "dash" && !/^#\/(stats\/overview)?(\?|$)/.test(location.hash || "#/")) ? (window.Stats && Stats.station && Stats.station()) || dashState.station : dashState.station);
       NWStation.onApply((id) => {
         // 주소의 station 을 바꾸고 route() 로 다시 그림(한눈에 보기는 route 가 지점 바뀜을 보고 다시 불러옴)
         if (window.Stats) window.Stats.onStation(id);
         if (currentPage === "sday" && window.DateDay) { DateDay.onStation(id); return; }
         for (const sel of ["hStation", "dStation"]) if ([...$(sel).options].some((o) => o.value === id)) $(sel).value = id;
         const [p, q] = (location.hash || "#/").split("?");
-        if (!["dash", "questions", "hourly", "daily"].includes(currentPage) || p === "#/stats/region") { dashState.station = id; return; }
+        if (!["today", "forecast", "dash", "questions", "hourly", "daily"].includes(currentPage) || p === "#/stats/region") { dashState.station = id; return; }
         const qp = new URLSearchParams(q || "");
         qp.set("station", id);
         history.replaceState(history.state, "", `${p || "#/"}?${qp}`);
