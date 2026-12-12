@@ -144,7 +144,7 @@ function recentHtml(d) {
       : Math.abs(d.diff) < 0.05
         ? "어제 같은 시각과 기온이 같아요"
         : `어제 같은 시각보다 ${fmt(Math.abs(d.diff))} ${d.diff > 0 ? "높아요" : "낮아요"}`;
-  return `<p class="wc-lead">${E(headline)}</p><p>${E(d.message)} · ${E(d.station.name)}</p><p class="wc-note">${E(d.source)}${d.grid ? ` (${d.grid.nx},${d.grid.ny}) · ${E(d.grid.note)}` : ""}</p>${d.available ? `<p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>` : ""}${d.recent7.computed === false ? '<p>기준 실황 시각이 없어 최근 7일 비교는 아직 계산하지 않았어요.</p>' : `<p>최근 7일 같은 시각 평균 ${fmt(d.recent7.mean)} · ${d.recent7.days}/7일 · ${cmpWord(d.recent7.diff)}</p>`}${d.extras.map((x) => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}<details><summary>비교 근거·시간별 그래프 보기</summary>${lineChart(d.series)}${table(
+  return `<p class="wc-lead">${E(headline)}</p><p>${E(d.message)} · ${E(d.station.name)}</p><p class="wc-note">${E(d.source)}${d.grid?.note ? ` · ${E(d.grid.note)}` : ""}</p>${d.available ? `<p>오늘 ${fmt(d.value)} / 어제 ${fmt(d.previous)}</p>` : ""}${d.recent7.computed === false ? '<p>기준 실황 시각이 없어 최근 7일 비교는 아직 계산하지 않았어요.</p>' : `<p>지난 7일 같은 시각 평균 ${fmt(d.recent7.mean)} · ${d.recent7.days}/7일 · ${cmpWord(d.recent7.diff)} <small>(지난 한 주와의 비교라 위의 '평소'(여러 해 같은 시기)와 방향이 다를 수 있어요)</small></p>`}${d.extras.map((x) => `<p>${E(x.label)} 어제보다 ${sg(x.diff, x.unit)}</p>`).join("")}<details><summary>비교 근거·시간별 그래프 보기</summary>${lineChart(d.series)}${table(
     ["시각(KST)", "오늘(℃)", "어제(℃)"],
     d.series.map((p) => [`${p.hour}시`, fmt(p.today), fmt(p.yesterday)]),
   )}<h3>최근 완료일 ASOS 최고·최저 (별도 자료)</h3><p class="wc-note">${E(d.dailySource || "기상청 ASOS 공식 일자료")}</p>${table(
@@ -222,27 +222,34 @@ export function mountWeatherContext(
     abort = null;
   const date = todayKst(),
     year = +date.slice(0, 4),
-    defaultTerm =
-      +date.slice(5, 7) <= 3
-        ? "입춘"
-        : +date.slice(5, 7) <= 8
-          ? "초복"
-          : +date.slice(5, 7) <= 11
-            ? "입동"
-            : "동지";
+    // 처음 고르는 절기: 올해 이미 지난 가장 가까운 것(아직 오지 않은 절기를 고르면 빈 화면이 됨).
+    // 날짜는 해마다 하루 이틀 달라 넉넉히 잡음: 입춘 2/5, 초복 7/21, 입동 11/8, 동지 12/23 이후면 지난 것으로 봄
+    md = date.slice(5),
+    // 배틀 기본 조건: 추운 철(11~3월)엔 '더 따뜻한 날'이, 나머지엔 '더 선선한 날'이 이기는 날
+    offCrit = +date.slice(5, 7) >= 11 || +date.slice(5, 7) <= 3 ? "cooler" : "warmer",
+    [defaultTerm, defaultYear] =
+      md < "02-05"
+        ? ["동지", year - 1]
+        : md < "07-21"
+          ? ["입춘", year]
+          : md < "11-08"
+            ? ["초복", year]
+            : md < "12-23"
+              ? ["입동", year]
+              : ["동지", year];
   root.classList.add("wc");
   root.dataset.noCarouselSwipe = "true";
   root.innerHTML = `<h2>${{ today: "어제와 최근 날씨에 비하면", battle: "내 기준으로 날씨 배틀", season: "절기·복날 날씨 이야기" }[mode]}</h2>${
     mode === "today"
       ? ""
-      : `<form class="wc-form"><div class="wc-controls"><label>관측소<select name="station"><option value="${E(station)}">${E(station)}</option></select></label>${mode === "battle" ? `<label>기준 날짜<input type="date" name="date1" value="${date}" min="1970-01-01" max="${date}" required></label><label>비교 상대<select name="opponent"><option value="yesterday">어제 (기준일 전날)</option><option value="week">지난주 같은 요일</option><option value="year">작년 같은 날</option><option value="custom">직접 고른 날짜</option></select></label><label class="wc-custom" hidden>상대 날짜<input type="date" name="date2" min="1970-01-01" max="${date}" value="${date}"></label><label>비교 기간<select name="period"><option value="exact">그날 실제 관측</option><option value="recent5">최근 5년 같은 월·일</option><option value="recent10">최근 10년 같은 월·일</option><option value="all">보유 전체 같은 월·일</option></select></label>` : `<label>절기·복날<select name="name">${terms.map((t) => `<option${t === defaultTerm ? " selected" : ""}>${E(t)}</option>`).join("")}</select></label><label>연도<input name="year" type="number" min="1970" max="${year}" value="${year}" required></label>`}</div>${
+      : `<form class="wc-form"><div class="wc-controls"><label>관측소<select name="station"><option value="${E(station)}">관측소 불러오는 중…</option></select></label>${mode === "battle" ? `<label>기준 날짜<input type="date" name="date1" value="${date}" min="1970-01-01" max="${date}" required></label><label>비교 상대<select name="opponent"><option value="yesterday">어제 (기준일 전날)</option><option value="week">지난주 같은 요일</option><option value="year">작년 같은 날</option><option value="custom">직접 고른 날짜</option></select></label><label class="wc-custom" hidden>상대 날짜<input type="date" name="date2" min="1970-01-01" max="${date}" value="${date}"></label><label>비교 기간<select name="period"><option value="exact">그날 실제 관측</option><option value="recent5">최근 5년 같은 월·일</option><option value="recent10">최근 10년 같은 월·일</option><option value="all">보유 전체 같은 월·일</option></select></label>` : `<label>절기·복날<select name="name">${terms.map((t) => `<option${t === defaultTerm ? " selected" : ""}>${E(t)}</option>`).join("")}</select></label><label>연도<input name="year" type="number" min="1970" max="${year}" value="${defaultYear}" required></label>`}</div>${
           mode === "battle"
             ? `<fieldset><legend>무엇이 이기는 날인가요? (복수 선택)</legend><div class="wc-criteria">${Object.entries(
                 labels,
               )
                 .map(
                   ([k, v]) =>
-                    `<label class="wc-check"><input type="checkbox" name="criteria" value="${k}"${k === "warmer" ? "" : " checked"}>${E(v)}</label>`,
+                    `<label class="wc-check"><input type="checkbox" name="criteria" value="${k}"${k === offCrit ? "" : " checked"}>${E(v)}</label>`,
                 )
                 .join("")}</div></fieldset>`
             : ""
@@ -320,13 +327,14 @@ export function mountWeatherContext(
     get("/api/stations")
       .then((d) => {
         if (stopped) return;
-        const rows = Array.isArray(d) ? d : d.data || d.stations || []; // /api/stations 는 { data: [...] }
+        // /api/stations 는 { data: [...] }. 다른 화면과 같게 꺼진 지점은 빼고, 이름 (번호) 꼴로
+        const rows = (Array.isArray(d) ? d : d.data || d.stations || []).filter((s) => s.enabled !== false);
         const sel = form.querySelector("[name=station]");
         if (rows.length)
           sel.innerHTML = rows
             .map(
               (s) =>
-                `<option value="${E(s.station_id)}"${String(s.station_id) === String(station) ? " selected" : ""}>${E(s.station_name)}</option>`,
+                `<option value="${E(s.station_id)}"${String(s.station_id) === String(station) ? " selected" : ""}>${E(s.station_name)} (${E(s.station_id)})</option>`,
             )
             .join("");
       })

@@ -443,19 +443,26 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     for (const h of t.hours) { if (h.obs != null) val.set(h.time, { v: h.obs, kind: "실황" }); else if (h.fcst != null) val.set(h.time, { v: h.fcst, kind: `예보(${h.fcstSource})` }); }
     for (const h of f.hours || []) if (!val.has(h.time) && h.ta != null) val.set(h.time, { v: h.ta, kind: `예보(${h.source})` });
     function span(label, q, ymdHours) {
+      // base[기준] = [그 시각 값, 그 시각 평균] 짝. 오래된 기준(1990년~)은 자정(0시) 같은 몇 시각에 평균이 없을 수 있어
+      // 모든 시각이 있어야만 비교하면 '오늘 밤'처럼 자정을 넘는 질문이 늘 '비교 데이터 부족'이 됨 → 80% 이상 시각이 있으면 그 시각끼리 비교
       const vals = [], kinds = new Set(), base = { all: [], r10: [], r5: [] };
       for (const [d, hh] of ymdHours) {
         const w = `${d} ${pad(hh)}:00:00`;
         const x = val.get(w);
         if (!x) continue;
         vals.push(x.v); kinds.add(x.kind.startsWith("실황") ? "실황" : "예보");
-        for (const b of hourBase(hs, id, d, hh, "ta", NaN)) if (b.mean != null) base[b.id].push(b.mean);
+        for (const b of hourBase(hs, id, d, hh, "ta", NaN)) if (b.mean != null && base[b.id]) base[b.id].push([x.v, b.mean]);
       }
       const need = ymdHours.length;
       if (vals.length < need) return { id: label.id, q, answer: null, note: `자료 부족(${vals.length}/${need}시간)` };
       const v = avgOf(vals);
-      const periods = t.periods.map((p) => ({ id: p.id, label: p.label, range: p.range, mean: base[p.id].length === need ? avgOf(base[p.id]) : null }));
-      for (const p of periods) p.diff = p.mean == null ? null : Math.round((v - p.mean) * 10) / 10;
+      const enough = Math.ceil(need * 0.8);
+      const periods = t.periods.map((p) => {
+        const pairs = base[p.id] || [];
+        if (pairs.length < enough) return { id: p.id, label: p.label, range: p.range, mean: null, diff: null };
+        const mean = avgOf(pairs.map((x) => x[1])), cur = avgOf(pairs.map((x) => x[0]));
+        return { id: p.id, label: p.label, range: p.range, mean, diff: Math.round((cur - mean) * 10) / 10, ...(pairs.length < need ? { hoursUsed: pairs.length, hoursOf: need } : {}) };
+      });
       const d0 = periods[0].diff;
       // 질문을 계절에 맞게 바꿨으면 답도 같은 말로: 겨울 '덜 추울까?' → '덜 추워요/더 추워요', 여름 '덜 더울까?' → '더 더워요/덜 더워요'
       const wOpt = q.includes("덜 추울까") ? { hot: "덜 추워요", cold: "더 추워요" } : q.includes("덜 더울까") ? { hot: "더 더워요", cold: "덜 더워요" } : undefined;
@@ -482,7 +489,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
       const v = avgOf(wkMax.map((x) => x.max));
       for (const p of periods) p.diff = p.mean == null ? null : Math.round((v - p.mean) * 10) / 10;
       const d0 = periods[0].diff;
-      out.push({ id: "weekend", q: `이번 주말(${sat.slice(5)}~${addDays(sat, 1).slice(5)})은 이맘때보다 따뜻할까?`, value: v, unit: "℃", answer: d0 == null ? "비교 데이터 부족" : warmWord(d0, { prefix: "이맘때 평균보다", hot: "따뜻할 전망", cold: "쌀쌀할 전망", same: "이맘때 평균과 비슷할 전망" }), diffLevel: describeDifference("ta", d0), kind: "예보", periods, basis: `토·일 최고기온 예보(${wkMax.map((x) => x.maxSource).join("·")}) vs 같은 시기 공식 일자료 최고기온 평균` });
+      out.push({ id: "weekend", q: `이번 주말(${sat.slice(5)}~${addDays(sat, 1).slice(5)})은 이맘때보다 따뜻할까?`, value: v, unit: "℃", answer: d0 == null ? "비교 데이터 부족" : warmWord(d0, { prefix: "이맘때 평균보다", hot: "따뜻할 전망", cold: "쌀쌀할 전망", same: "이맘때 평균과 비슷할 전망" }), diffLevel: describeDifference("ta", d0), kind: "예보", periods, basis: `토·일 최고기온 예보(${[...new Set(wkMax.map((x) => x.maxSource))].join("·")}) vs 같은 시기 공식 일자료 최고기온 평균` });
     } else out.push({ id: "weekend", q: "이번 주말은 이맘때보다 따뜻할까?", answer: null, note: "주말 최고기온 예보가 아직 없습니다" });
     // 지금 러닝(기존 산책·러닝 기본 조건)
     const c = t.current;

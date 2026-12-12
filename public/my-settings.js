@@ -20,7 +20,7 @@
       <section class="card ms-card"><h2>이 기기에만 저장돼요</h2>${window.InfoTip.note(`이 브라우저에만 저장 · 서버로 보내지 않음`, `로그인 없이 이 브라우저(localStorage)에 저장하고 서버로 보내지 않아요. 다른 기기·브라우저에는 따로 설정해야 합니다. 바꾸면 바로 저장돼요.`, { cls: "rt-note", label: "저장 방식" })}<p class="ms-msg" id="msMsg" role="status" aria-live="polite"></p></section>
       <section class="card ms-card" aria-labelledby="msStT"><h2 id="msStT">기본 관측지점</h2>
         <p><select id="msStation" aria-label="기본 관측지점">${(stations && stations.length && window.NWArea ? window.NWArea.optionsHtml(stations, cur) : (stations || []).map((s) => `<option value="${esc(s.station_id)}"${String(s.station_id) === cur ? " selected" : ""}>${esc(s.station_name)}(${esc(s.station_id)})</option>`).join("")) || `<option value="">불러오는 중…</option>`}</select></p>
-        ${window.InfoTip.note(`처음 열 때 이 지점으로 시작`, `오늘 날씨·내일 날씨·날씨 이야기를 열 때 이 지점으로 시작해요. ${cur ? "" : "지금은 저장된 지점이 없어 위치(허용 시) 또는 서울(108)로 시작합니다."}`, { cls: "rt-note", label: "자세히" })}</section>
+        ${window.InfoTip.note(`처음 열 때 이 지점으로 시작`, `오늘 날씨·앞으로 날씨·날씨 이야기를 열 때 이 지점으로 시작해요. ${cur ? "" : "지금은 저장된 지점이 없어 위치(허용 시) 또는 서울(108)로 시작합니다."}`, { cls: "rt-note", label: "자세히" })}</section>
       <section class="card ms-card" aria-labelledby="msSegT"><h2 id="msSegT">하루 구간 <small>오늘 날씨 12시간 칸의 구간 옷차림</small></h2>
         <div id="msSegs">${segRows(segs)}</div>
         <p class="ms-acts"><button type="button" class="sec" id="msSegAdd"${segs.length >= 6 ? " disabled" : ""}>구간 더하기</button><button type="button" class="sec" id="msSegReset">기본값(출근 7~9 · 낮 12~15 · 퇴근 18~20 · 밤 21~6)</button></p>

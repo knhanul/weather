@@ -201,7 +201,7 @@
   // 접는 주제 묶음: 열림 상태는 localStorage, 닫힌 머리말엔 이미 받은 실제 자료로 한 줄 미리보기
   const GK = "nw.rhGroups";
   const gState = () => { try { return JSON.parse(localStorage.getItem(GK)) || {}; } catch { return {}; } };
-  // 예전 '이번 주 예보' 묶음(내일 날씨와 겹쳐 뺌)의 저장값은 지운다
+  // 예전 '이번 주 예보' 묶음(앞으로 날씨와 겹쳐 뺌)의 저장값은 지운다
   try { const s0 = JSON.parse(localStorage.getItem(GK) || "null"); if (s0 && "week" in s0) { delete s0.week; localStorage.setItem(GK, JSON.stringify(s0)); } } catch {}
   const GROUPS = { nat: ["전국과 기록", "8개 관측소 기온 · 보유 자료의 같은 시기 기록"], past: ["과거와 비교", "기온 흐름이 닮은 날 · 계절 신호 · 30일 비 달력 · 내가 기억하는 이날"] };
   function group(id, inner) {
@@ -245,7 +245,7 @@
     paintWalk(t, fv);
     const tip = document.getElementById("rhTip"), th = fv ? tipHtml(t, fv) : "";
     if (tip && th) { tip.innerHTML = th; tip.hidden = false; }
-    const wl = document.getElementById("rhWeekLink"), wt = fv ? weekPv(fv) : null; if (wl && wt) wl.innerHTML = `<a href="#/forecast?station=${esc(st)}">${esc(wt)} · 내일 날씨에서 보기 ›</a>`;
+    const wl = document.getElementById("rhWeekLink"), wt = fv ? weekPv(fv) : null; if (wl && wt) wl.innerHTML = `<a href="#/forecast?station=${esc(st)}">${esc(wt)} · 앞으로 날씨에서 보기 ›</a>`;
     paintStory();
   }
   // 산책·러닝 시간 찾기(astra 9-3): 이미 받은 예보로 앞으로 24시간, 규칙 판정(rt-activity.js)
@@ -285,9 +285,9 @@
     const p = pickP(it?.periods);
     if (!it || !p) return badge + esc(s.title);
     const big = it.id === "rain" ? "많은" : "높은", small = it.id === "rain" ? "적은" : "낮은";
-    const rank = p.rankHigh && p.of ? (p.rankHigh <= (p.of + 1) / 2 ? `${big} 쪽 ${p.rankHigh}위` : `${small} 쪽 ${p.of - p.rankHigh + 1}위`) : null;
+    const rank = p.rankHigh && p.of ? (p.rankHigh <= (p.of + 1) / 2 ? `${big} 쪽에서 ${p.rankHigh}번째` : `${small} 쪽에서 ${p.of - p.rankHigh + 1}번째`) : null;
     const extra = others(it.periods).map((o) => `${nm(o)} ${o.diff == null ? "비교 데이터 부족" : sg(o.diff, it.unit)}`).join(" · ");
-    return badge + esc(`올해 ${it.label} ${it.value}${it.unit} — ${nm(p)} 같은 누적 기간 평균 ${p.mean == null ? "비교 데이터 부족" : `${p.mean}${it.unit}(${sg(p.diff, it.unit)})`}${rank ? `, ${p.of}개 해 중 ${rank}` : ""}`) + (extra ? ` <small>${esc(extra)}</small>` : "");
+    return badge + esc(`올해 ${it.label} ${it.value}${it.unit} — ${nm(p)} 같은 누적 기간 평균 ${p.mean == null ? "비교 데이터 부족" : `${p.mean}${it.unit}(${sg(p.diff, it.unit)})`}${rank ? `, ${p.of}개 해 가운데 ${rank}` : ""}`) + (extra ? ` <small>${esc(extra)}</small>` : "");
   }
   let lastStories = null;
   // 대표 이야기와 그림 잇기: 지금 기온 이야기면 히어로 분포 띠를 근거로 강조, 다른 이야기면 그 이야기 그래프를 한 줄 아래에
@@ -298,8 +298,8 @@
     const meter = document.getElementById("rhMeter"), box = document.getElementById("rhStoryViz");
     const useMeter = s.ruleId === "now-anomaly" && meter;
     if (meter) meter.classList.toggle("is-lead", !!useMeter);
-    el.innerHTML = h + (useMeter ? ` <small class="rh-lk">↓ 아래 분포 띠가 이 이야기의 근거</small>` : "");
-    if (box) { const ch = !useMeter && s.chart && window.RTViz ? window.RTViz.chart(s.chart) : ""; box.innerHTML = ch ? `<p class="rh-lk">↓ 이 이야기의 근거</p>${ch}` : ""; box.hidden = !ch; box.classList.toggle("is-lead", !!ch); }
+    el.innerHTML = `<span class="rh-lbl">오늘의 이야기</span> ` + h + (useMeter ? ` <small class="rh-lk">↓ 아래 분포 띠가 이 이야기의 근거</small>` : "");
+    if (box) { const ch = !useMeter && s.chart && window.RTViz ? window.RTViz.chart(s.chart) : ""; box.innerHTML = ch ? `<p class="rh-lk">↓ 위 이야기(${esc(s.title)})의 근거 — 맨 위 기온 문장과는 다른 이야기예요</p>${ch}` : ""; box.hidden = !ch; box.classList.toggle("is-lead", !!ch); }
   };
   document.addEventListener("rt:stories", (e) => { lastStories = e.detail; paintStory(); });
   window.RTHome = { hero, fill };

@@ -89,9 +89,9 @@
       if (rest.length) out.push({ hub: null, name: "그 밖", items: rest });
       return out;
     },
-    optionsHtml(list, cur, label = (s) => `${s.station_name}(${s.station_id})`) {
+    optionsHtml(list, cur, label = (s) => `${s.station_name} (${s.station_id})`) {
       const gs = NWArea.groups(list);
-      const opt = (s) => `<option value="${escA(s.station_id)}"${String(s.station_id) === String(cur) ? " selected" : ""}>${escA(label(s))}${NWArea.isHub(s.station_id) && gs.length > 1 ? " · 대표" : ""}</option>`;
+      const opt = (s) => `<option value="${escA(s.station_id)}"${String(s.station_id) === String(cur) ? " selected" : ""}>${escA(label(s))}</option>`;
       return gs.length > 1 ? gs.map((g) => `<optgroup label="${escA(g.name)} (${g.items.length}곳)">${g.items.map(opt).join("")}</optgroup>`).join("") : (list || []).map(opt).join("");
     },
     // 이야기·지난 기록을 대표 지점으로 볼 때 붙이는 한 줄(대표 지점이면 빈 문자열)

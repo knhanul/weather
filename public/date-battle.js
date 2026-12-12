@@ -12,7 +12,7 @@
   const solarDim = (m) => [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
   const isLeapY = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   const dot = (ymd) => (ymd ? `${+ymd.slice(0, 4)}.${+ymd.slice(5, 7)}.${+ymd.slice(8, 10)}` : "–");
-  const md = (ymd) => (ymd ? `${+ymd.slice(5, 7)}.${+ymd.slice(8, 10)}` : "–");
+  const md = (ymd) => (ymd ? `${+ymd.slice(5, 7)}/${+ymd.slice(8, 10)}` : "–"); // 5.5 는 숫자로 읽혀 5/5 꼴로
   const dow = (ymd) => DOW[new Date(`${ymd}T00:00:00Z`).getUTCDay()];
   const PERIODS = [["recent5", "최근 5년"], ["recent10", "최근 10년"], ["recent20", "최근 20년"], ["recent30", "최근 30년"], ["all", "전체"], ["custom", "직접 지정"]];
   const HM = { ta: ["기온", "℃", 1], rn: ["강수량", "mm", 1], ws: ["풍속", "m/s", 1], hm: ["습도", "%", 0] };
@@ -273,7 +273,7 @@
     $("dbYears").innerHTML = `<h3 class="ds-h">해마다 결과 ${window.InfoTip.sub(`${E(per)} · 하루 실제 관측`, `${E(per)} 해마다 각 카드 날짜 하루의 실제 관측 · 같은 날 평균을 내지 않습니다`, { label: "기준" })}</h3>
       <div class="db-cnts">${cntHtml}</div>
       <h4 class="db-sub">해마다 누가 더? ${window.InfoTip.sub(`종합 승자 없음`, `소수 1자리로 같으면 '같음' · 한 카드라도 자료가 없는 해는 빼고 셈 · 종합 승자 없음`, { label: "기준" })}</h4><ul class="db-tl">${tl}</ul>
-      <div class="sx-table-wrap db-ytab"><table><thead><tr><th>기준연도</th>${B.cases.map((c) => `<th>${tag(c.id)} <small>최고/최저 · 강수</small></th>`).join("")}</tr></thead><tbody>${shown.map((r) => `<tr data-year="${r.referenceYear}" tabindex="0" class="${r.referenceYear === st.year ? "ds-tr-sel" : ""}"><td><button type="button" class="linkish" data-year="${r.referenceYear}">${r.referenceYear}</button></td>${r.cells.map((x) => { const mine = B.cases.find((c) => c.id === x.case)?.year === r.referenceYear; return `<td class="db-yc${mine ? " mine" : ""}"${mine ? ` title="입력한 해"` : ""}>${cellBody(x)}<small class="muted db-yd8">${x.solarDate ? md(x.solarDate) : ""}${mine ? " · 입력한 해" : ""}</small></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="sx-table-wrap db-ytab"><table><thead><tr><th>기준연도</th>${B.cases.map((c) => `<th>${tag(c.id)} <small>최고/최저 · 강수</small></th>`).join("")}</tr></thead><tbody>${shown.map((r) => `<tr data-year="${r.referenceYear}" tabindex="0" class="${r.referenceYear === st.year ? "ds-tr-sel" : ""}"><td><button type="button" class="linkish" data-year="${r.referenceYear}">${r.referenceYear}</button></td>${r.cells.map((x) => { const mine = B.cases.find((c) => c.id === x.case)?.year === r.referenceYear; return `<td class="db-yc${mine ? " mine" : ""}"${mine ? ` title="카드에 고른 해"` : ""}>${cellBody(x)}<small class="muted db-yd8">${x.solarDate ? md(x.solarDate) : ""}${mine ? " · 고른 해" : ""}</small></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
       ${rows.length > LIM ? `<button type="button" class="sec dy-all" id="dbAll">${st.all ? "접기" : `${rows.length}개 해 모두 보기`}</button>` : ""}
       ${window.InfoTip.note(`연도 = 그해 시간별 값 · 💧 강수 · ❄ 새로 쌓인 눈`, `연도를 누르면 그해 카드별 실제 시간별 값을 봅니다 · 💧 강수 0.1mm 이상, ❄ 눈이 새로 쌓임 · 횟수 기준은 날짜로 보는 날씨와 같습니다(계절에 맞는 것만, 계절 밖이라도 한 번이라도 있었으면 보여 줌).`, { cls: "ds-note", label: "보는 법" })}
       <div id="dbYearDetail"></div>
@@ -306,7 +306,7 @@
     };
     const diffU = { mean: "℃", ratio: "%p", perDay: "mm", count: "일" };
     const dg = { mean: 1, ratio: 0, perDay: 1, count: 1 };
-    const diffs = (m, kind) => (!m.n || m.n < 3 ? `<span class="muted">${m.n ? "참고" : "–"}</span>` : m.diffs.map((d) => `<span class="db-df">${tag(d.case)}−${d.vs} <b>${fin(d.value) ? `${sgn(d.value, dg[kind])}${diffU[kind]}` : "–"}</b></span>`).join(""));
+    const diffs = (m, kind) => (!m.n || m.n < 3 ? `<span class="muted">${m.n ? "참고" : "–"}</span>` : m.diffs.map((d) => `<span class="db-df" aria-label="${E(d.case)}에서 ${E(d.vs)}를 뺀 값">${tag(d.case)} <small>빼기</small> ${d.vs} <b>${fin(d.value) ? `${sgn(d.value, dg[kind])}${diffU[kind]}` : "–"}</b></span>`).join(""));
     const tagT = (m) => (m.tier === "reference" ? ` <span class="sx-badge est">참고</span>` : m.limited ? ` <span class="sx-badge est">자료 제한</span>` : "");
     const ex = Object.entries(M.avg.excludedYears || {}).map(([y, rs]) => `${y}(${rs.map((x) => `${x.case} ${STATUS(x.reason)}`).join(", ")})`);
     // 입력한 해의 31일 창(카드마다 자기 해)
@@ -314,7 +314,7 @@
     $("dbAround").innerHTML = `<h3 class="ds-h">앞뒤 15일 비교 ${window.InfoTip.sub(`${E(per)} · 앞뒤 15일(31일)`, `해마다 각 카드 날짜 앞뒤 15일(31일) · ${E(per)} · 하루가 아니라 '이 무렵'의 날씨`, { label: "기준" })}</h3>
       <div class="da-wrap"><table class="da-tbl db-atbl"><thead><tr><th>지표</th>${B.cases.map((c) => `<th>${tag(c.id)}</th>`).join("")}<th>차이</th></tr></thead><tbody>
       ${rows.map(([k, label, kind]) => { const m = M[k]; return `<tr><th scope="row">${E(label)}${tagT(m)}<small>${m.n ? `공통 ${m.n}개 해` : ""}</small></th>${m.results.map((r) => `<td class="num">${val(m, r, kind)}</td>`).join("")}<td class="num db-dfs">${diffs(m, kind)}</td></tr>`; }).join("")}</tbody></table></div>
-      <p class="ds-note"><b>입력한 해의 31일</b>: ${cw.join(" · ")}</p>
+      <p class="ds-note"><b>카드에 고른 해의 앞뒤 15일</b>: ${cw.join(" · ")}</p>
       ${window.InfoTip.note(`쓴 해 ${M.avg.n}개(기온) / ${M.rainDays.n}개(강수) · 공통 해만`, `해 수: 요청 ${M.avg.requested}개 · 모든 카드에 창이 있고 끝난 해 ${M.avg.eligible}개 · 쓴 해 ${M.avg.n}개(기온) / ${M.rainDays.n}개(강수)${ex.length ? ` · 뺀 해: ${E(ex.join(" / "))}` : ""}. 지표마다 모든 카드가 유효한 같은 해만 씁니다. 31일 중 자료 없는 날이 1일 이하인 해만 넣고(남은 날로만 집계, 채우지 않음), 2일 이상 빠지면 '자료 부족'으로 뺍니다. 강수일 비율 = 강수일(0.1mm 이상) ÷ 유효한 날, 하루 평균 강수량 = 강수량 합 ÷ 유효한 날(무강수 0 포함). 차이 = 각 카드 − A (기온 ℃, 강수일 비율 %p, 하루 강수량 mm, 일수는 해마다 평균의 차이). 공통 3개 해 미만이면 차이를 보이지 않습니다.`, { cls: "ds-note", label: "계산 방법" })}`;
   }
   // ---- ③ 시간별 맞대결(카드마다 입력한 날짜 하루의 실제 정시 관측, 평균 없음)

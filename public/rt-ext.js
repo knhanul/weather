@@ -5,7 +5,8 @@
   const sg = (d, u = "\u2103") => (d == null ? "\u2013" : `${d > 0 ? "+" : d < 0 ? "\u2212" : "\u00b1"}${Math.abs(d)}${u}`);
   const cls = (d) => (d > 0 ? "up" : d < 0 ? "down" : "");
   // 계절에 맞는 질문: 겨울(11~3월)에는 '더울까?' 대신 '덜 추울까?'
-  const seasonQ = (q) => { const m = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())); return m >= 11 || m <= 3 ? q.replace("얼마나 더울까?", "얼마나 덜 추울까?").replace("이맘때보다 더울까?", "이맘때보다 덜 추울까?") : q; };
+  const isWinter = () => { const m = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())); return m >= 11 || m <= 3; };
+  const seasonQ = (q) => { return isWinter() ? q.replace("얼마나 더울까?", "얼마나 덜 추울까?").replace("이맘때보다 더울까?", "이맘때보다 덜 추울까?") : q; };
   const ids = () => (window.NWBasis ? NWBasis.ids(NWBasis.get()) : ["all", "r10", "r5"]);
   const pick = (list) => (list || []).filter((p) => ids().includes(p.id));
   const short = (l) => String(l || "").replace(" 평균", "");
@@ -27,8 +28,29 @@
     cache.set(u, { at: Date.now(), d });
     return d;
   }
-  const cmpRow = (periods, key = "diff", unit = "\u2103") => `<p class="rt-basis-row">${pick(periods).map((p) => `<span>${esc(short(p.label))} <small>${esc(p.range)}</small> ${p.mean != null ? `${p.mean}${unit} ` : ""}<b class="${cls(p[key])}">${p[key] == null ? "비교 데이터 부족" : sg(p[key], unit)}</b></span>`).join("")}</p>`;
-  const head = (t, sub) => `<h2 class="rtx-h">${esc(t)} <span class="rt-badge fc">실황·예보</span>${sub ? `<small>${esc(sub)}</small>` : ""}</h2>`;
+  // "1990년 이후 1990~2025"처럼 같은 해가 두 번 나오지 않게: 이름이 범위의 첫해로 시작하면 범위만
+  const perLbl = (p) => { const n = short(p.label), y = String(p.range || "").split("~")[0]; return y && n.startsWith(`${y}년`) ? `${esc(p.range)}년` : `${esc(n)} <small>${esc(p.range)}</small>`; };
+  const cmpRow = (periods, key = "diff", unit = "\u2103") => `<p class="rt-basis-row">${pick(periods).map((p) => `<span>${perLbl(p)} ${p.mean != null ? `${p.mean}${unit} ` : ""}<b class="${cls(p[key])}">${p[key] == null ? "비교 데이터 부족" : sg(p[key], unit)}</b></span>`).join("")}</p>`;
+  // 배지는 제목 밖에 두어 화면 낭독기가 제목에 섞어 읽지 않게. 확정 자료만 쓰는 카드(누적)는 badge=false
+  const head = (t, sub, badge = "실황·예보") => `<div class="rtx-hw"><h2 class="rtx-h">${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ""}</h2>${badge ? `<span class="rt-badge fc">${esc(badge)}</span>` : ""}</div>`;
+  // 누적 순위 문구: 비교 기간의 실제 시작 해를 쓰고, 낮은(적은) 쪽에 가까우면 그쪽 순위로
+  const ytdRank = (it) => {
+    const p = it.periods?.[0];
+    if (!p?.rankHigh || !p.of) return "";
+    const from = String(p.range || "").split("~")[0];
+    const big = it.id === "rain" ? "많은" : "높은", small = it.id === "rain" ? "적은" : "낮은";
+    const rank = p.rankHigh <= (p.of + 1) / 2 ? `${big} 쪽에서 ${p.rankHigh}번째` : `${small} 쪽에서 ${p.of - p.rankHigh + 1}번째`;
+    return `<small>${from ? `${esc(from)}년부터 올해까지 ` : ""}${p.of}개 해 가운데 ${rank}</small>`;
+  };
+  // 백분위를 '상위·하위 n%'로(67.7 → 따뜻한 쪽 상위 32%)
+  const pctTxt = (pct, dir) => {
+    const p = Number(pct);
+    if (!Number.isFinite(p)) return "\u2013";
+    const side = dir === "high" || dir === "low" ? dir : dir ? "mid" : Math.abs(p - 50) < 5 ? "mid" : p > 50 ? "high" : "low";
+    if (side === "mid") return "평소 수준";
+    return side === "high" ? `따뜻한 쪽 상위 ${Math.max(1, Math.round(100 - p))}%` : `추운 쪽 하위 ${Math.max(1, Math.round(p))}%`;
+  };
+  const md = (iso) => { const [, m, d] = String(iso).split("-"); return m && d ? `${+m}/${+d}` : String(iso); };
   const wrap = (inner) => `<section class="card rtx-card">${inner}</section>`;
   const fail = (e) => wrap(`<p class="rt-ins">${esc(e.message || e)}</p>`);
 
@@ -39,12 +61,12 @@
     const now = c?.values && c.freshness.state === "fresh" ? `<div class="rtx-ov-i"><span>지금 ${esc(c.time.slice(11, 16))} 실황</span><b>${c.values.ta}\u2103</b>${cmpRow(c.compare.ta)}</div>` : `<div class="rtx-ov-i"><span>지금</span><b class="rt-ins">${esc(c?.freshness?.text || "실황 없음")}</b></div>`;
     const w = f.week;
     const wk = w ? `<div class="rtx-ov-i"><span>이번 주(관측 ${w.obsDays}일 + 예보 ${w.fcDays}일) 기온</span><b>${w.anomaly[0].diff == null ? "\u2013" : `${sg(w.anomaly[0].diff)}`}</b>${cmpRow(w.anomaly)}</div>` : "";
-    return `<section class="card rtx-card rtx-ov"><div class="rtx-ov-g">${now}${wk}</div><p class="rtx-links"><a href="#/today?station=${st}">오늘 날씨 ›</a><a href="#/forecast?station=${st}">내일 날씨 ›</a></p></section>`;
+    return `<section class="card rtx-card rtx-ov"><div class="rtx-ov-g">${now}${wk}</div><p class="rtx-links"><a href="#/today?station=${st}">오늘 날씨 ›</a><a href="#/forecast?station=${st}">앞으로 날씨 ›</a></p></section>`;
   }
   async function yearly(st) {
     const d = await get(`/api/rt/ytd?station=${st}`);
-    if (!d.items?.length) return wrap(head("올해 지금까지") + `<p class="rt-ins">${esc(d.message || "자료 없음")}</p>`);
-    return wrap(head(`올해 1/1~${d.asOf.slice(5)} 누적`, "같은 누적 기간 과거 평균과 비교 · 끝난 날까지만") + d.items.map((it) => `<div class="rtx-row"><span>${esc(it.label)}</span><b>${it.value == null ? `<span class="rt-ins">자료 부족(${it.current.missing}일 결측)</span>` : `${it.value}${it.unit}`}</b>${cmpRow(it.periods, "diff", it.unit)}${it.periods[0].rankHigh ? `<small>1990년 이후 ${it.periods[0].of}개 해 중 높은 쪽 ${it.periods[0].rankHigh}위</small>` : ""}</div>`).join("") + window.InfoTip.note(`출처: ${esc(d.source)}`, esc(d.rule), { cls: "rt-note", label: "계산 기준" }));
+    if (!d.items?.length) return wrap(head("올해 지금까지", "", false) + `<p class="rt-ins">${esc(d.message || "자료 없음")}</p>`);
+    return wrap(head(`올해 1/1~${md(d.asOf)} 누적`, "같은 누적 기간 과거 평균과 비교 · 끝난 날까지만", "확정 관측").replace("rt-badge fc", "rt-badge ok") + d.items.map((it) => `<div class="rtx-row"><span>${esc(it.label)}</span><b>${it.value == null ? `<span class="rt-ins">자료 부족(${it.current.missing}일 결측)</span>` : `${it.value}${it.unit}`}</b>${cmpRow(it.periods, "diff", it.unit)}${ytdRank(it)}</div>`).join("") + window.InfoTip.note(`출처: ${esc(d.source)}`, esc(d.rule), { cls: "rt-note", label: "계산 기준" }));
   }
   async function region() {
     const d = await get(`/api/rt/regions`);
@@ -53,26 +75,26 @@
     const R = d.rankings?.[id0] || { aboveAvg: d.rankAboveAvg || d.rankAnomaly || [], deviation: d.rankDeviation || [] };
     const per = (d.periods || []).find((p) => p.id === id0);
     const perTxt = per ? `${short(per.label)}(${per.range})` : "1990년 이후";
-    const rows = d.rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.temp == null ? `<span class="rt-ins">${esc(r.note)}</span>` : `${r.temp}\u2103`}</td>${pick(d.periods.map((p) => ({ ...p }))).map((p) => `<td>${r.diffs ? `<span class="${cls(r.diffs[p.id])}">${sg(r.diffs[p.id])}</span>` : "\u2013"}</td>`).join("")}<td>${r.percentile ?? "\u2013"}</td></tr>`).join("");
+    const rows = d.rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.temp == null ? `<span class="rt-ins">${esc(r.note)}</span>` : `${r.temp}\u2103`}</td>${pick(d.periods.map((p) => ({ ...p }))).map((p) => `<td>${r.diffs ? `<span class="${cls(r.diffs[p.id])}">${sg(r.diffs[p.id])}</span>` : "\u2013"}</td>`).join("")}<td>${r.percentile == null ? "\u2013" : pctTxt(r.percentile)}</td></tr>`).join("");
     // 순위는 글자로(동률 = '공동 n위')
     const rk = (list, f) => list.length ? `<ol class="rtx-rank rtx-rankx">${list.map((x) => { const tie = list.filter((y) => y.rank === x.rank).length > 1; return `<li><span class="rk">${tie ? "공동 " : ""}${x.rank}위</span> ${esc(x.name)} <b>${f(x)}</b></li>`; }).join("")}</ol>` : `<p class="rt-ins">비교 가능한 지점이 없습니다</p>`;
     const of = (list) => `비교 가능한 ${list.length}개 지점 중`;
-    const dev = (x) => `${x.direction === "high" ? "더운 쪽" : x.direction === "low" ? "추운 쪽" : "가운데"} · 백분위 ${x.percentile}`;
+    const dev = (x) => pctTxt(x.percentile, x.direction);
     const tm = d.time ? `${d.time.slice(11, 16)} 실황` : `${d.now} 실황`;
     const exc = (d.excluded || []).length ? `<p class="rt-ins">${d.excluded.map((x) => `${esc(x.name)}: ${esc(x.reason)}`).join(" · ")}</p>` : "";
-    return wrap(head("지금 지역별 기온", tm) + `<div class="rtx-3"><div><h3>지금 기온 높은 순</h3><small>${of(d.rankTemp || [])}</small>${rk(d.rankTemp || [], (x) => `${x.temp}\u2103`)}</div><div><h3>평균보다 높은 순</h3><small>${of(R.aboveAvg)} · ${esc(perTxt)} 같은 시기·시각 평균과의 차이</small>${rk(R.aboveAvg, (x) => `${sg(x.diff)}`)}</div><div><h3>평소에서 크게 벗어난 순</h3><small>${of(R.deviation)} · 백분위가 50에서 먼 순서(더운 쪽·추운 쪽 모두)</small>${rk(R.deviation, dev)}</div></div>${exc}<div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>지역</th><th>지금</th>${pick(d.periods).map((p) => `<th>${esc(short(p.label))} 대비</th>`).join("")}<th>백분위</th></tr></thead><tbody>${rows}</tbody></table></div>${window.InfoTip.auto(esc(d.note), { cls: "rt-note", max: 60 })}`);
+    return wrap(head("지금 지역별 기온", tm) + `<div class="rtx-3"><div><h3>지금 기온 높은 순</h3><small>${of(d.rankTemp || [])}</small>${rk(d.rankTemp || [], (x) => `${x.temp}\u2103`)}</div><div><h3>평균보다 높은 순</h3><small>${of(R.aboveAvg)} · ${esc(perTxt)} 같은 시기·시각 평균과의 차이</small>${rk(R.aboveAvg, (x) => `${sg(x.diff)}`)}</div><div><h3>평소에서 크게 벗어난 순</h3><small>${of(R.deviation)} · 같은 시기 평소 분포의 가운데에서 먼 순서(더운 쪽·추운 쪽 모두)</small>${rk(R.deviation, dev)}</div></div>${exc}<div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>지역</th><th>지금</th>${pick(d.periods).map((p) => `<th>${esc(short(p.label))} 대비</th>`).join("")}<th>평소 대비 위치</th></tr></thead><tbody>${rows}</tbody></table></div>${window.InfoTip.auto(esc(d.note), { cls: "rt-note", max: 60 })}`);
   }
   async function life(st) {
     const d = await get(`/api/rt/life?station=${st}`);
-    return wrap(head("지금·앞으로의 생활 날씨", `${d.station.name} · ${d.now}`) + `<div class="rtx-qs">${d.items.map((it) => `<article class="rtx-q"><h3>${esc(it.q)}</h3>${it.answer == null ? `<p class="rt-ins">${esc(it.note)}</p>` : `<p class="rtx-a"><b>${esc(it.answer)}</b>${it.value != null ? ` <span>${esc(it.value)}${esc(it.unit || "")}</span>` : ""} <span class="rt-badge ${it.kind === "관측" ? "ok" : "fc"}">${esc(it.kind || "")}</span></p>${it.id === "running" && it.checks ? `<p class="rt-basis-row rtx-checks">${it.checks.map((c) => `<span class="ck-${esc(c.status)}">${esc(c.label)} ${c.status === "pass" ? "✓ 맞음" : c.status === "fail" ? "✗ 맞지 않음" : "? 자료 없음"}${c.value != null ? ` <small>${esc(c.value)}</small>` : ""}</span>`).join("")}</p>` : ""}${it.id === "heat-start" && it.event ? `<p class="rt-note">${it.event.date ? `올해 첫날 ${esc(it.event.date)} · ${it.event.firstConfirmed ? "1/1부터 빠진 날 없이 확인" : `그 전 ${it.event.missingBeforeEvent}일 자료 없음 \u2014 확인 가능한 자료에서 처음`}` : `아직 확인되지 않음(1/1부터 자료 ${Math.round((it.event.coverage ?? 0) * 100)}%)`}${it.exposure && !it.homeEligible ? ` · 오늘 날씨 첫 화면에는 ${esc(it.exposure.reason)}이라 보이지 않음` : ""}</p>` : ""}${it.id === "running" ? `<p class="rt-basis-row">${pick(it.periods).map((p) => `<span>${esc(short(p.label))}: 같은 시기 이 시각 ${p.share == null ? "표본 부족" : `${p.share}%가 조건 만족`}</span>`).join("")}</p>` : it.id === "heat-start" ? `<p class="rt-basis-row">${pick(it.periods).map((p) => `<span>${esc(short(p.label))} 평균 ${p.meanDate ?? "\u2013"} <small>(${p.completeSeasons != null ? `${p.completeSeasons}개 시즌 중 ${p.hitYears}개 발생` : `${p.hitYears}/${p.years}년`})</small> ${p.diffDays == null ? "" : `<b class="${cls(-p.diffDays)}">${p.diffDays < 0 ? `${-p.diffDays}일 이름` : p.diffDays > 0 ? `${p.diffDays}일 늦음` : "같음"}</b>`}</span>`).join("")}</p>` : cmpRow(it.periods)}${window.InfoTip.auto(esc(it.basis || ""), { cls: "rt-note", label: "근거" })}`}</article>`).join("")}</div>`);
+    return wrap(head("지금·앞으로의 생활 날씨", `${d.station.name} · ${d.now}`) + `<div class="rtx-qs">${d.items.map((it) => `<article class="rtx-q"><h3>${esc(it.q)}</h3>${it.answer == null ? `<p class="rt-ins">${esc(it.note)}</p>` : `<p class="rtx-a"><b>${esc(it.answer)}</b>${it.value != null ? ` <span>${esc(it.value)}${esc(it.unit || "")}</span>` : ""} <span class="rt-badge ${it.kind === "관측" ? "ok" : "fc"}">${esc(it.kind || "")}</span></p>${it.id === "running" && it.checks ? `<p class="rt-basis-row rtx-checks">${it.checks.map((c) => `<span class="ck-${esc(c.status)}">${esc(c.label)} ${c.status === "pass" ? "✓ 맞음" : c.status === "fail" ? "✗ 맞지 않음" : "? 자료 없음"}${c.value != null ? ` <small>${esc(c.value)}</small>` : ""}</span>`).join("")}</p>` : ""}${it.id === "heat-start" && it.event ? `<p class="rt-note">${it.event.date ? `올해 첫날 ${esc(it.event.date)} · ${it.event.firstConfirmed ? "1/1부터 빠진 날 없이 확인" : `그 전 ${it.event.missingBeforeEvent}일 자료 없음 \u2014 확인 가능한 자료에서 처음`}` : `아직 확인되지 않음(1/1부터 자료 ${Math.round((it.event.coverage ?? 0) * 100)}%)`}</p>` : ""}${it.id === "running" ? `<p class="rt-basis-row">${pick(it.periods).map((p) => `<span>${esc(short(p.label))}: 같은 시기 이 시각 ${p.share == null ? "표본 부족" : `${p.share}%가 조건 만족`}</span>`).join("")}</p>` : it.id === "heat-start" ? `<p class="rt-basis-row">${pick(it.periods).map((p) => `<span>${esc(short(p.label))} 평균 ${p.meanDate ?? "\u2013"} <small>(${p.completeSeasons != null ? `${p.completeSeasons}개 시즌 중 ${p.hitYears}개 발생` : `${p.hitYears}/${p.years}년`})</small> ${p.diffDays == null ? "" : `<b class="${cls(-p.diffDays)}">${p.diffDays < 0 ? `${-p.diffDays}일 이름` : p.diffDays > 0 ? `${p.diffDays}일 늦음` : "같음"}</b>`}</span>`).join("")}</p>` : cmpRow(it.periods)}${window.InfoTip.auto(esc(it.basis || ""), { cls: "rt-note", label: "근거" })}`}</article>`).join("")}</div>`);
   }
   async function records(st) {
     const d = await get(`/api/rt/records?station=${st}`);
     const dp = (d.dailyPeriods || d.periods || [])[0], hp = (d.periods || [])[0];
     let h = head("지금·앞으로와 기록", `확정 기록 = 과거 관측, 예보는 '예상'${dp && hp ? ` · 최고·최저 기록은 일자료(${dp.range.slice(0, 4)}년~), 지금 순위·1시간 강수는 시간자료(${hp.range.slice(0, 4)}년~)` : ""}`);
-    if (d.now_rank) h += `<div class="rtx-row"><span>지금 기온(${esc(d.now_rank.time.slice(11, 16))} 실황)</span><b>${d.now_rank.value}\u2103</b><p class="rt-basis-row">${pick(d.now_rank.periods).map((p) => `<span>${esc(short(p.label))}: ${p.rankHigh == null ? "표본 부족" : `같은 시기 이 시각 ${p.samples}개 중 높은 쪽 ${p.rankHigh}위`} · 최고 ${p.max ? `${p.max.value}\u2103(${esc(p.max.date)})` : "\u2013"}</span>`).join("")}</p></div>`;
-    if (d.rain1h) h += `<div class="rtx-row"><span>지금 1시간 강수량</span><b>${d.rain1h.value ?? "\u2013"}mm</b><p class="rt-basis-row">${pick(d.rain1h.periods).map((p) => `<span>${esc(short(p.label))} 같은 시기 이 시각 최대 ${p.max ? `${p.max.value}mm(${esc(p.max.date)})` : "\u2013"}</span>`).join("")}</p></div>`;
-    h += `<div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>날짜</th><th>최고 예보</th>${pick(d.dailyPeriods || d.periods).map((p) => `<th>${esc(short(p.label))} 최고 기록</th>`).join("")}<th>최저 예보</th>${pick(d.dailyPeriods || d.periods).map((p) => `<th>${esc(short(p.label))} 최저 기록</th>`).join("")}</tr></thead><tbody>${d.days.map((x) => `<tr><th scope="row">${esc(x.date.slice(5))}</th><td>${x.max ?? "\u2013"}\u2103 <small>예상</small></td>${pick(x.periods).map((p) => `<td>${p.recMax ? `${p.recMax.value}\u2103 <small>${esc(p.recMax.date)}</small>${p.gapMax != null && p.gapMax >= -1 ? ` <b class="up">${p.gapMax > 0 ? "넘을 수도(예상)" : "근접(예상)"}</b>` : ""}` : "\u2013"}</td>`).join("")}<td>${x.min ?? "\u2013"}\u2103 <small>예상</small></td>${pick(x.periods).map((p) => `<td>${p.recMin ? `${p.recMin.value}\u2103 <small>${esc(p.recMin.date)}</small>${p.gapMin != null && p.gapMin <= 1 ? ` <b class="down">${p.gapMin < 0 ? "넘을 수도(예상)" : "근접(예상)"}</b>` : ""}` : "\u2013"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${window.InfoTip.auto(esc(d.rule), { cls: "rt-note", label: "기록 기준" })}`;
+    if (d.now_rank) h += `<div class="rtx-row"><span>지금 기온(${esc(d.now_rank.time.slice(11, 16))} 실황)</span><b>${d.now_rank.value}\u2103</b><p class="rt-basis-row">${pick(d.now_rank.periods).map((p) => `<span>${esc(short(p.label))}: ${p.rankHigh == null ? "표본 부족" : `같은 시기 이 시각 관측 ${p.samples}번 가운데 높은 쪽에서 ${p.rankHigh}번째`} · 최고 ${p.max ? `${p.max.value}\u2103(${esc(p.max.date)})` : "\u2013"}</span>`).join("")}</p></div>`;
+    if (d.rain1h && (d.rain1h.value > 0 || d.rain1h.periods?.some((p) => p.max?.value > 0))) h += `<div class="rtx-row"><span>지금 1시간 강수량</span><b>${d.rain1h.value ?? "\u2013"}mm</b><p class="rt-basis-row">${pick(d.rain1h.periods).map((p) => `<span>${esc(short(p.label))} 같은 시기 이 시각 최대 ${p.max ? `${p.max.value}mm(${esc(p.max.date)})` : "\u2013"}</span>`).join("")}</p></div>`;
+    h += `<div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>날짜</th><th>최고 예보</th>${pick(d.dailyPeriods || d.periods).map((p) => `<th>${esc(short(p.label))} 최고 기록 <small>(같은 날 ±7일)</small></th>`).join("")}<th>최저 예보</th>${pick(d.dailyPeriods || d.periods).map((p) => `<th>${esc(short(p.label))} 최저 기록 <small>(같은 날 ±7일)</small></th>`).join("")}</tr></thead><tbody>${d.days.map((x) => `<tr><th scope="row">${esc(x.date.slice(5))}</th><td>${x.max ?? "\u2013"}\u2103 <small>예상</small></td>${pick(x.periods).map((p) => `<td>${p.recMax ? `${p.recMax.value}\u2103 <small>${esc(p.recMax.date)}</small>${p.gapMax != null && p.gapMax >= -1 ? ` <b class="up">${p.gapMax > 0 ? "넘을 수도(예상)" : "근접(예상)"}</b>` : ""}` : "\u2013"}</td>`).join("")}<td>${x.min ?? "\u2013"}\u2103 <small>예상</small></td>${pick(x.periods).map((p) => `<td>${p.recMin ? `${p.recMin.value}\u2103 <small>${esc(p.recMin.date)}</small>${p.gapMin != null && p.gapMin <= 1 ? ` <b class="down">${p.gapMin < 0 ? "넘을 수도(예상)" : "근접(예상)"}</b>` : ""}` : "\u2013"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${window.InfoTip.auto(esc(d.rule), { cls: "rt-note", label: "기록 기준" })}`;
     return wrap(h);
   }
   async function questions(st) {
@@ -80,10 +102,12 @@
     const c = t.current;
     const nowA = c?.values && c.freshness.state === "fresh" ? `${c.values.ta}\u2103 \u2014 전체 기간(시간자료 1990년~) 같은 시기 평균보다 ${sg(c.compare.ta[0].diff)}` : "최신 실황이 없습니다";
     const wk = f.week?.anomaly?.[0]?.diff;
+    const winter = isWinter();
+    const warmW = winter ? "덜 추울" : "더울", coldW = winter ? "더 추울" : "쌀쌀할";
     return wrap(head("지금과 앞으로에 대한 질문") + `<div class="rtx-qs">
-      <a class="rtx-q" href="#/stats/yearly?station=${st}"><span class="rt-badge ok">과거</span><h3>예전보다 더워졌을까?</h3><p>연도별 비교에서 1970년부터 해마다의 변화를 봅니다 ›</p></a>
+      <!-- "예전보다 더워졌을까?"는 같은 화면 위쪽 카드(우리 동네는 어떻게 달라졌을까)가 답하므로 여기서는 뺌 -->
       <a class="rtx-q" href="#/today?station=${st}"><span class="rt-badge fc">현재</span><h3>${seasonQ("지금은 평소보다 얼마나 더울까?")}</h3><p class="rtx-a"><b>${esc(nowA)}</b></p>${c?.compare?.ta ? cmpRow(c.compare.ta) : ""}</a>
-      <a class="rtx-q" href="#/forecast?station=${st}"><span class="rt-badge fc">미래</span><h3>${seasonQ("이번 주는 이맘때보다 더울까?")}</h3><p class="rtx-a"><b>${wk == null ? "비교 데이터 부족" : Math.abs(wk) < 1 ? "이맘때 평균과 비슷할 전망" : wk > 0 ? `이맘때 평균보다 ${sg(wk)} 더울 전망` : `이맘때 평균보다 ${sg(wk)} 쌀쌀할 전망`}</b></p>${f.week ? cmpRow(f.week.anomaly) : ""}<p class="rt-note">관측 ${f.week?.obsDays ?? 0}일 + 예보 ${f.week?.fcDays ?? 0}일</p></a></div>`);
+      <a class="rtx-q" href="#/forecast?station=${st}"><span class="rt-badge fc">미래</span><h3>${seasonQ("이번 주는 이맘때보다 더울까?")}</h3><p class="rtx-a"><b>${wk == null ? "비교 데이터 부족" : Math.abs(wk) < 1 ? "이맘때 평균과 비슷할 전망" : wk > 0 ? `이맘때 평균보다 ${sg(wk)} ${warmW} 전망` : `이맘때 평균보다 ${sg(wk)} ${coldW} 전망`}</b></p>${f.week ? cmpRow(f.week.anomaly) : ""}<p class="rt-note">관측 ${f.week?.obsDays ?? 0}일 + 예보 ${f.week?.fcDays ?? 0}일</p></a></div>`);
   }
   const RENDER = { overview, yearly, region, life, records, questions };
   let seq = 0;

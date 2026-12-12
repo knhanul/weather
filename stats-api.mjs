@@ -401,7 +401,7 @@ export function createStatsApi({ statsData, statsHourly = null, dayRow = null, s
       if (v !== null && v !== undefined && v !== "" && unit && k !== "max_temperature_time" && k !== "min_temperature_time") v = Number.isFinite(Number(v)) ? Number(v) : v;
       let note = "";
       if (row && (v === null || v === undefined || v === "")) {
-        if (k === "precipitation") note = "공란(기상청 일자료 관례상 무강수)";
+        if (k === "precipitation") note = "빈 칸 = 비 안 옴(기상청 일자료 표기)";
         else if (k === "max_new_snow" || k === "max_snow_depth") note = "공란(쌓인 눈 없음)";
         else if (k === "max_precip_1h") note = "공란(무강수 또는 4~10월 외 미제공)";
         else if (k === "precip_duration") note = row.precipitation === null || row.precipitation === undefined ? "공란(무강수)" : "자료 없음";

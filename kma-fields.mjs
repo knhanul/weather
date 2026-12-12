@@ -229,7 +229,7 @@ export const HOURLY_EXPORT_CATALOG = [
   { col: "observation_datetime", label: "관측일시", unit: "", desc: "관측 일시 (KST, YYYY-MM-DD HH:MM:SS). 시간별 관측값을 식별하는 필수 항목입니다.", group: "기본 식별", required: true, defaultOn: true, type: "text" },
   { col: "station_id", label: "지점번호", unit: "", desc: "기상청 종관기상관측(ASOS) 지점 코드. 관측소를 식별하는 필수 항목입니다.", group: "기본 식별", required: true, defaultOn: true, type: "text" },
   { col: "station_name", label: "지점명", unit: "", desc: "관측소 지점 명칭 (예: 서울, 부산, 대구 등)", group: "기본 식별", required: false, defaultOn: true, type: "text" },
-  { col: "source_kind", label: "자료출처", unit: "", desc: "자료 출처 구분 (OFFICIAL: 기상청 공식 수집, SEED: 초기 시드 데이터)", group: "기본 식별", required: false, defaultOn: true, type: "text" },
+  { col: "source_kind", label: "자료출처", unit: "", desc: "자료 출처 구분 (OFFICIAL = 기상청에서 받은 공식 자료, SEED = 처음에 넣어 둔 예시 자료)", group: "기본 식별", required: false, defaultOn: true, type: "text" },
 
   // 기온 · 체감
   { col: "temperature", label: "기온", unit: "°C", desc: "지상 1.5m 대기 온도", group: "기온·체감", required: false, defaultOn: true, type: "num" },
@@ -237,7 +237,7 @@ export const HOURLY_EXPORT_CATALOG = [
   { col: "vapor_pressure", label: "증기압", unit: "hPa", desc: "대기 중 수증기가 나타내는 부분 압력", group: "기온·체감", required: false, defaultOn: false, type: "num" },
 
   // 강수
-  { col: "precipitation", label: "1시간 강수량", unit: "mm", desc: "관측 시각 직전 1시간 동안 내린 강수량 (NULL: 무강수/미관측)", group: "강수", required: false, defaultOn: true, type: "num" },
+  { col: "precipitation", label: "1시간 강수량", unit: "mm", desc: "관측 시각 직전 1시간 동안 내린 강수량 (빈 칸: 비가 오지 않았거나 관측이 없음)", group: "강수", required: false, defaultOn: true, type: "num" },
 
   // 눈 (적설·신적설) - 강수량과 구분
   { col: "snow_depth", label: "적설", unit: "cm", desc: "관측 시점에 지면에 쌓여 있는 눈의 전체 깊이 (기존 눈 포함)", group: "눈 (적설·신적설)", required: false, defaultOn: false, type: "num" },
@@ -301,7 +301,7 @@ export const DAILY_EXPORT_CATALOG = [
   { col: "max_temperature_time", label: "최고기온 시각", unit: "hhmi", desc: "최고기온이 나타난 시각 (기상청 hhmi 형식, 예: 1435)", group: "기온", required: false, defaultOn: false, type: "text" },
 
   // 강수
-  { col: "precipitation", label: "일강수량", unit: "mm", desc: "하루 동안 내린 총 강수량의 합계 (NULL: 무강수/미관측)", group: "강수", required: false, defaultOn: true, type: "num" },
+  { col: "precipitation", label: "일강수량", unit: "mm", desc: "하루 동안 내린 총 강수량의 합계 (빈 칸: 비가 오지 않았거나 관측이 없음)", group: "강수", required: false, defaultOn: true, type: "num" },
   { col: "max_precip_10min", label: "10분 최다강수량", unit: "mm", desc: "하루 중 임의의 10분간 내린 가장 많은 강수량", group: "강수", required: false, defaultOn: false, type: "num" },
   { col: "max_precip_10min_time", label: "10분 최다강수 시각", unit: "hhmi", desc: "10분 최다강수량이 발생한 시각", group: "강수", required: false, defaultOn: false, type: "text" },
   { col: "max_precip_1h", label: "1시간 최다강수량", unit: "mm", desc: "하루 중 임의의 60분간 내린 가장 많은 강수량", group: "강수", required: false, defaultOn: false, type: "num" },

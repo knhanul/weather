@@ -170,7 +170,7 @@
         <div class="vw-toggle" role="group" aria-label="보기 방식">
           <button type="button" data-vw="grid" aria-pressed="${s.view === "grid"}">그리드</button><button type="button" data-vw="card" aria-pressed="${s.view === "card"}">카드</button>
         </div>
-        <a class="vw-edit" href="${esc(editHref)}">${login ? "레이아웃 보기" : "레이아웃 만들기·편집"} <span aria-hidden="true">›</span> <small>보기 설정</small></a>
+        <a class="vw-edit" href="${esc(editHref)}">${login ? "저장한 레이아웃" : "레이아웃 만들기·편집"} <span aria-hidden="true">›</span> <small>보기 설정 화면에서</small></a>
       </div>
       <div class="vw-dlw" data-vw-dl hidden></div>
       ${s.note ? `<p class="vw-note warn">${esc(s.note)}</p>` : ""}
@@ -250,7 +250,7 @@
     }
     const meta = (k) => c.meta.get(k) || { key: k, label: k, unit: "" };
     unitOf = (k) => meta(k).unit || "";
-    const dash = '<span class="vw-null" title="값 없음(NULL)">—</span>';
+    const dash = '<span class="vw-null" title="값 없음">—</span>';
     if (s.view === "grid") {
       const head = keys.map((k) => { const m = meta(k); return `<th scope="col"${isNum(m) ? ' class="n"' : ""}>${esc(m.label)}${shownUnit(m) ? ` <small>${esc(shownUnit(m))}</small>` : ""}</th>`; }).join("");
       const body = d.rows.map((r) => `<tr${r.source_kind === "DERIVED" ? ' class="vw-derived"' : ""}>${keys.map((k) => { const v = fmtVal(k, r[k]); return `<td${isNum(meta(k)) ? ' class="n"' : ""}>${v == null ? dash : esc(v)}</td>`; }).join("")}</tr>`).join("");

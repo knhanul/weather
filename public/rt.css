@@ -76,6 +76,7 @@
 /* 5단계: 기존 메뉴의 실황·예보 카드 */
 #rtx { display:grid; gap:14px; margin-top:14px; } #rtx:empty { display:none; }
 #rtxOv { margin-bottom:14px; } #rtxOv:empty { display:none; }
+.rtx-hw { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin:0 0 10px; } .rtx-hw .rtx-h { margin:0; } .rtx-hw .rt-badge { flex:none; margin-top:2px; }
 .rtx-h { margin:0 0 10px; font-size:16px; } .rtx-h small { display:block; font-size:12px; font-weight:500; color:var(--muted); }
 .rtx-ov-g { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .rtx-ov-i span { font-size:12.5px; color:var(--muted); } .rtx-ov-i > b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
 .rtx-links { display:flex; gap:16px; margin:8px 0 0; font-weight:600; font-size:14px; } .rtx-links a { text-decoration:none; }
@@ -263,6 +264,7 @@
 .rh-meter2 { margin-top:10px; } .rh-meter2 .vz { margin-top:0; } .rh-ends2 { justify-content:center; margin:2px 0 0; }
 .rh-meter2.is-lead, .rh-storyviz.is-lead { border-left:3px solid var(--pri,#026ef8); padding-left:8px; }
 .rh-lk { display:inline-block; font-size:11.5px; color:var(--pri,#026ef8); font-weight:600; margin:2px 0 0; }
+.rh-lbl { display:inline-block; margin-right:4px; padding:1px 7px; border-radius:6px; background:var(--soft); color:var(--muted); font-size:11px; font-weight:700; vertical-align:middle; }
 .rh-storyviz { margin-top:4px; } .rh-sky svg { vertical-align:middle; margin-right:2px; } .rh-sky { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
 .rh-chip i svg { display:block; }
 .rh-day { margin-top:8px; }

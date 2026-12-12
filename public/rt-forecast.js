@@ -72,7 +72,7 @@
       // 바람 띠(읽기 전용 추가 자료): 받으면 그래프만 다시
       const ws = state.station;
       fetch(`/api/rt/forecast-wind?station=${encodeURIComponent(ws)}`).then((r) => r.json()).then((w) => { if (my !== seq || ws !== state.station || !w.ok || !w.hours?.length) return; state.wind = w.hours; render(); }).catch(() => {});
-    } catch (e) { if (my === seq) { console.error("[내일 날씨]", e); $("fcOut").innerHTML = `<div class="card result bad">예보를 ${state.data ? "그리지" : "불러오지"} 못했어요${e instanceof TypeError ? "" : ` — ${esc(e.message)}`}. 잠시 뒤 다시 열어 주세요.</div>`; } }
+    } catch (e) { if (my === seq) { console.error("[앞으로 날씨]", e); $("fcOut").innerHTML = `<div class="card result bad">예보를 ${state.data ? "그리지" : "불러오지"} 못했어요${e instanceof TypeError ? "" : ` — ${esc(e.message)}`}. 잠시 뒤 다시 열어 주세요.</div>`; } }
   }
   function render() {
     const d = state.data;
@@ -87,7 +87,7 @@
     // 섹션마다 따로 그림: 한 섹션이 깨져도(자료 모양이 바뀌었거나 빠졌을 때) 나머지는 그대로, 그 자리에만 '그리지 못함'
     const sec = (name, fn) => {
       try { return fn() || ""; } catch (e) {
-        console.error(`[내일 날씨] ${name}`, e);
+        console.error(`[앞으로 날씨] ${name}`, e);
         (window.NWSectionErrors ||= []).push({ screen: "forecast", name, message: String(e && e.message || e) });
         return `<section class="card fv-err" data-sec-err="${esc(name)}"><h2>${esc(name)}</h2><p class="rt-ins">이 부분은 자료가 부족하거나 형식이 맞지 않아 보여 드리지 못했어요. 다른 항목은 그대로 볼 수 있어요.</p></section>`;
       }
@@ -122,7 +122,7 @@
     out.innerHTML = h;
     for (const sm of out.querySelectorAll("details > summary")) if (wasOpen.has(sm.textContent.slice(0, 12))) sm.parentElement.open = true;
     const sc = out.querySelector("#fcChartHost .rt-hscroll"); if (sc) sc.scrollLeft = sx;
-    try { bindFull(); bindDayTag(); } catch (e) { console.error("[내일 날씨] 그래프 연결", e); }
+    try { bindFull(); bindDayTag(); } catch (e) { console.error("[앞으로 날씨] 그래프 연결", e); }
   }
   // 좁은 화면: 날짜마다 한 줄 카드(표 가로 스크롤 대신)
   function mobileDays(d, ids, pi) {
@@ -136,7 +136,7 @@
     const hrs = window.RTFV.within72(d.hours);
     if (!hrs.length) return "";
     const rows = hrs.map((x) => `<tr><th scope="row">${esc(hm(x.time))}</th><td>${esc(x.pty && x.pty !== "없음" ? x.pty : x.sky || "–")}</td><td><b>${x.ta ?? "–"}℃</b> ${ids.map((id) => `<small class="${cls(x.diff[id])}">${sg(x.diff[id])}</small>`).join(" ")}</td><td>${popCell(x)}</td><td>${esc(x.pcp ?? "–")}</td><td>${x.hm ?? "–"}%</td><td>${x.ws ?? "–"}m/s${windAt(x.time)}</td><td><small>${esc(x.source)} ${esc(hm(x.base))}</small></td></tr>`).join("");
-    return `<details class="card rh-fold fv-fold"><summary>시간별 표 (${hrs.length}시간)</summary><div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>시각</th><th>하늘·강수</th><th>기온 (기준별 차이)</th><th>강수확률</th><th>강수량</th><th>습도</th><th>바람</th><th>출처·발표</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    return `<details class="card rh-fold fv-fold"><summary>시간별 표 (지금부터 단기예보가 있는 ${hrs.length}시간)</summary><div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>시각</th><th>하늘·강수</th><th>기온 (기준별 차이)</th><th>강수확률</th><th>강수량</th><th>습도</th><th>바람</th><th>출처·발표</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
   const DIR = ["북", "북북동", "북동", "동북동", "동", "동남동", "남동", "남남동", "남", "남남서", "남서", "서남서", "서", "서북서", "북서", "북북서"];
   const windAt = (t) => { const w = state.wind?.find((x) => x.time === t); return w && w.vec != null ? ` <small>${DIR[Math.round(w.vec / 22.5) % 16]}풍</small>` : ""; };
@@ -149,7 +149,7 @@
     const legend = `<div class="rt-legend"><span class="lg-fc">┅ 예보기온</span>${["all", "r10", "r5"].filter((k) => ids.includes(k)).map((k) => `<button type="button" data-line="${k}" aria-pressed="${state.show[k]}" style="--c:${COLORS[k]}" class="${state.show[k] ? "on" : ""}">${esc(names[k])}</button>`).join("")}<span class="fv-k"><i style="background:#9cc2fb"></i>강수확률 <i style="background:#0d3b8c"></i>강수량(mm) <i style="background:#eef2fa;border:1px solid #d0daea"></i>밤 18~6시</span></div>`;
     const phone = ($("fcOut")?.clientWidth || 360) < 600;
     const svg = window.RTFV.chart72(hrs, lines, COLORS, state.wind, chartW(72), phone ? (state.wind ? 290 : 260) : 330, null, hlOf(), { compact: phone });
-    return `<section class="card rt-chart fv-72"><h2>72시간 예보 <span class="rt-badge fc">예보</span></h2>${legend}${phone ? `<p class="fv-swipe" id="fcSwipe">옆으로 밀면 3일치가 이어져요 →</p>` : ""}<div class="rt-hwrap${phone ? " fv-more" : ""}" id="fcChartHost"><div class="rt-hscroll">${svg}</div>${window.ChartFull ? window.ChartFull.button() : ""}</div><div class="rt-tip" id="fcTip72"></div>${window.InfoTip.note(`초단기 ${esc(hm(d.releases?.ultra?.base) || "없음")} · 단기 ${esc(hm(d.releases?.vilage?.base) || "없음")} 발표`, `위 = 3시간마다 날씨, 가운데 = 예보기온(점선)과 같은 날짜 ±7일·같은 정시 과거 평균(${lines.map((k) => esc(names[k])).join(", ") || "선 숨김"}), 아래 = 강수확률 막대·숫자로 나온 강수량(점 = 1mm 미만), 맨 아래 = 바람(화살표 = 불어 가는 쪽, 숫자 m/s${state.wind ? "" : " · 불러오는 중이거나 자료 없음"}). 6시간 안은 초단기예보(발표 ${esc(hm(d.releases?.ultra?.base) || "없음")}), 그 뒤는 단기예보(발표 ${esc(hm(d.releases?.vilage?.base) || "없음")}).`, { cls: "rt-note", label: "그래프 보는 법" })}</section>`;
+    return `<section class="card rt-chart fv-72"><h2>72시간 예보</h2>${legend}${phone ? `<p class="fv-swipe" id="fcSwipe">옆으로 밀면 3일치가 이어져요 →</p>` : ""}<div class="rt-hwrap${phone ? " fv-more" : ""}" id="fcChartHost"><div class="rt-hscroll">${svg}</div>${window.ChartFull ? window.ChartFull.button() : ""}</div><div class="rt-tip" id="fcTip72"></div>${window.InfoTip.note(`초단기 ${esc(hm(d.releases?.ultra?.base) || "없음")} · 단기 ${esc(hm(d.releases?.vilage?.base) || "없음")} 발표`, `위 = 3시간마다 날씨, 가운데 = 예보기온(점선)과 같은 날짜 ±7일·같은 정시 과거 평균(${lines.map((k) => esc(names[k])).join(", ") || "선 숨김"}), 아래 = 강수확률 막대·숫자로 나온 강수량(점 = 1mm 미만), 맨 아래 = 바람(화살표 = 불어 가는 쪽, 숫자 m/s${state.wind ? "" : " · 불러오는 중이거나 자료 없음"}). 6시간 안은 초단기예보(발표 ${esc(hm(d.releases?.ultra?.base) || "없음")}), 그 뒤는 단기예보(발표 ${esc(hm(d.releases?.vilage?.base) || "없음")}).`, { cls: "rt-note", label: "그래프 보는 법" })}</section>`;
   }
   // 강수확률은 단기예보에만 있음: 비·눈은 초단기인데 확률은 단기(다른 발표)면 발표를 붙여 섞지 않게
   const popCell = (x) => { if (x.pop == null) return "–"; const r = window.RTArt?.rainOf?.(x); return r?.mismatch ? `${x.pop}% <small title="${esc(r.tip)}">(${esc(x.items?.pop?.source || "")} ${esc(hm(x.items?.pop?.base))})</small>` : `${x.pop}%`; };

@@ -25,7 +25,9 @@
 
   // ---------------------------------------------------------------- 산책·러닝 조건(기기 설정)
   const COND_KEY = "nw.activity";
-  const COND_DEFAULT = { tMin: 10, tMax: 25, wind: 5, popMax: 30, minRun: 2, prefFrom: 6, prefTo: 21, hours: 24 };
+  // 기본 기온 범위는 계절에 맞게(겨울에 10~25℃면 하루 내내 탈락): 12~2월 −5~15℃, 6~8월 15~28℃, 나머지 10~25℃. 직접 바꾼 값은 그대로
+  const SEASON_T = (() => { const m = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())); return m === 12 || m <= 2 ? [-5, 15] : m >= 6 && m <= 8 ? [15, 28] : [10, 25]; })();
+  const COND_DEFAULT = { tMin: SEASON_T[0], tMax: SEASON_T[1], wind: 5, popMax: 30, minRun: 2, prefFrom: 6, prefTo: 21, hours: 24 };
   function loadCond() {
     const v = readJ(COND_KEY);
     const o = { ...COND_DEFAULT };

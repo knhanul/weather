@@ -77,7 +77,7 @@
   };
   const stShort = (id) => {
     const s = stationOf(id);
-    return s ? `${s.station_id} ${s.station_name}` : String(id);
+    return s ? `${s.station_name} (${s.station_id})` : String(id);
   };
   const asOfYear = () => (meta && meta.asOf ? +meta.asOf.slice(0, 4) : new Date().getFullYear());
   // 연도별 비교에서 고를 수 있는 첫해 = 그 지점 공식 일자료의 첫 '온전한' 해(1월 1일부터 있는 해). 모르면 1990.
@@ -183,7 +183,7 @@
       if (!st) return;
       if (t === "overview") a.href = `#/stats/overview?station=${encodeURIComponent(st)}`;
       if (t === "yearly") a.href = `#/stats/yearly?${new URLSearchParams({ station: st, metric: state.metric, period: state.period || defaultPeriod(), from: String(state.yFrom || dailyFirstYear(st)), to: String(state.to || asOfYear()) })}`;
-      if (t === "life") a.href = `#/stats/life?${new URLSearchParams({ view: life.view === "cards" ? "heat" : life.view, station: st })}`;
+      if (t === "life") a.href = `#/stats/life?${new URLSearchParams({ view: life.view === "cards" ? LIFE_DEFAULT : life.view, station: st })}`;
       if (t === "records") a.href = `#/stats/records?${new URLSearchParams({ view: "records", station: st })}`;
       if (t === "region" && state.rStations) a.href = `#/stats/region?${new URLSearchParams({ stations: state.rStations.join(","), view: state.rView })}`;
     });
@@ -462,14 +462,19 @@
     const sub = main === long && legacy && legacy.available && long.baseline.from !== legacy.baseline.from ? legacy : null;
     return { main, sub };
   }
-  const qSub = (sub, text) => (sub ? `<small class="q-sub">${sub.baseline.from}년대 대비 ${text}</small>` : "");
+  // main 을 주면 두 기준 연대의 방향이 반대일 때 그 까닭을 한 줄 붙임(계산 오류가 아님을 알 수 있게)
+  const qSub = (sub, text, main) => {
+    if (!sub) return "";
+    const flip = main?.available && sub.available && main.delta && sub.delta && Math.sign(main.delta) !== Math.sign(sub.delta);
+    return `<small class="q-sub">${sub.baseline.from}년대 대비 ${text}${flip ? ` · 기준 연대가 다르면 방향이 바뀔 수 있어요(${sub.baseline.from}년대 평균이 ${main.baseline.from}년대와 달라서)` : ""}</small>`;
+  };
   // 지역별 비교: 고른 연도 범위 안에서 모든 지점에 온전한 공통 연도가 8개 이상인 가장 이른 연대(보통 1970년대)를 크게(deltaLong), 1990년대 대비(delta)는 회색 작은 줄
   const rPick = (s) => qPick(s.deltaLong, s.delta);
   const rBaseLabel = (stations) => { const x = stations.map((s) => rPick(s).main).find((d) => d && d.available); return x ? x.baseline.label : "1990년대"; };
   const rBaseSub = (stations) => (stations.some((s) => rPick(s).sub) ? " · 작은 회색 줄: 1990년대 대비" : "");
   function qCardVal(c, d, sub, m, label) {
     return d.available
-      ? `<span class="v ${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}</span><small>${E(label)} · ${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)}</small>${qSub(sub, signed(sub?.delta, m.unit))}`
+      ? `<span class="v ${d.delta > 0 ? "up" : d.delta < 0 ? "down" : ""}">${signed(d.delta, m.unit)}</span><small>${E(label)} · ${d.baseline.from}~${d.baseline.to}년 ${num(d.baseline.mean, 1)}${E(m.unit)} → ${d.recent.from}~${d.recent.to}년 ${num(d.recent.mean, 1)}${E(m.unit)}</small>${qSub(sub, signed(sub?.delta, m.unit), d)}`
       : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`;
   }
 
@@ -515,7 +520,7 @@
     if (heat) {
       const { main: d, sub } = qPick(heat.firstDeltaLong, heat.firstDelta);
       const shift = (x) => (x.delta < 0 ? `${Math.abs(x.delta)}일 빨라짐` : x.delta > 0 ? `${x.delta}일 늦어짐` : "같음");
-      extraCards.push(`<a class="q-card" href="${lq("heat")}"><span class="q">더위가 더 일찍 찾아올까?</span>${d.available ? `<span class="v ${d.delta < 0 ? "up" : ""}">${shift(d)}</span><small>첫 30℃ 이상 날 평균 ${d.baseline.from}~${d.baseline.to}년 ${posToMdC(d.baseline.mean)} → ${d.recent.from}~${d.recent.to}년 ${posToMdC(d.recent.mean)}</small>${qSub(sub, sub ? shift(sub) : "")}` : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`}<span class="go">생활 속 날씨에서 보기 ›</span></a>`);
+      extraCards.push(`<a class="q-card" href="${lq("heat")}"><span class="q">더위가 더 일찍 찾아올까?</span>${d.available ? `<span class="v ${d.delta < 0 ? "up" : ""}">${d.baseline.from}년대보다 ${shift(d)}</span><small>첫 30℃ 이상 날 평균 ${d.baseline.from}~${d.baseline.to}년 ${posToMdC(d.baseline.mean)} → ${d.recent.from}~${d.recent.to}년 ${posToMdC(d.recent.mean)}</small>${qSub(sub, sub ? shift(sub) : "")}` : `<span class="v na">비교할 자료가 부족합니다</span><small>${E(d.reason || "")}</small>`}<span class="go">생활 속 날씨에서 보기 ›</span></a>`);
     }
     // 주말 비: 일자료의 가장 오랜 해(1970~)부터 센 값을 크게, 예전 기본(1990~)은 작은 회색 줄로(기간이 같으면 생략)
     const wkAll = wkLong && wkLong.diff != null ? wkLong : wk;
@@ -559,7 +564,7 @@
     });
   }
   function renderYearlyCtl() {
-    const st = (meta.stations || []).map((s) => [s.station_id, `${s.station_id} ${s.station_name}${s.region ? ` · ${s.region}` : ""}`]);
+    const st = (meta.stations || []).map((s) => [s.station_id, `${s.station_name} (${s.station_id})${s.region ? ` · ${s.region}` : ""}`]);
     const yearsChips =
       state.mode === "overlay"
         ? `<div><label>겹쳐 볼 연도 (최대 4개)</label><span class="sx-yrs">${state.years
@@ -876,7 +881,7 @@
       })
       .join("");
     out.innerHTML = `
-      <h2 class="sx-q">${E(q)}${window.InfoTip.sub(`${E(r.fromYear)}~${E(r.toYear)}년 · 공통 연도 평균`, `${E(r.fromYear)}~${E(r.toYear)}년 · 지표마다 모든 지점에 자료가 온전한 공통 연도의 평균 — 각 지점이 원래 얼마나 덥고 추운지(평균)와 변화(고른 연도 범위에서 공통 연도가 8개 이상인 가장 이른 연대 → 최근 10년, 보통 1970년대 대비)를 따로 봅니다. 작은 회색 줄은 예전 기준인 1990년대 대비입니다.`, { label: "기준" })}</h2>
+      <h2 class="sx-q">${E(q)}${window.InfoTip.sub(`고른 범위 ${E(r.fromYear)}~${E(r.toYear)}년 · 카드는 끝난 해 중 모든 지점에 자료가 있는 해만`, `${E(r.fromYear)}~${E(r.toYear)}년 · 지표마다 모든 지점에 자료가 온전한 공통 연도의 평균 — 각 지점이 원래 얼마나 덥고 추운지(평균)와 변화(고른 연도 범위에서 공통 연도가 8개 이상인 가장 이른 연대 → 최근 10년, 보통 1970년대 대비)를 따로 봅니다. 작은 회색 줄은 예전 기준인 1990년대 대비입니다.`, { label: "기준" })}</h2>
       <div class="sx-key">${key.join("")}</div>
       <div class="sx-bars" role="img" aria-label="${E(q)} 지점별 막대">${blocks}${window.ChartFull ? window.ChartFull.button() : ""}</div>
       ${regionFoot(r, url, null)}`;
@@ -977,12 +982,16 @@
   ];
   const REC_VIEWS = [["records", "기록 순위"], ["day", "매년 같은 날"], ["date", "그날의 날씨"]];
   const PRESET_DAYS = [["01-01", "새해 첫날"], ["03-01", "삼일절"], ["05-05", "어린이날"], ["06-06", "현충일"], ["08-15", "광복절"], ["10-03", "개천절"], ["10-09", "한글날"], ["12-25", "성탄절"], ["02-29", "2/29"]];
-  const life = { view: "heat", kind: "wet", md: window.NWDefaults ? NWDefaults.seoulMd() : "05-05", wperiod: "year", tperiod: "range:06-01:09-30", o: { tmin: 10, tmax: 25, dry: true, wind: 5, h1: 6, h2: 9, hum: null }, am: [7, 9], pm: [17, 19], weekdays: true };
+  // 첫 보기는 계절에 맞게: 4~9월 '더위가 일찍 올까', 그 밖엔 '비·맑음이 이어진 때'. 산책 조건 기온도 겨울(12~2월)엔 −5~15℃
+  const LIFE_MON = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date()));
+  const LIFE_DEFAULT = LIFE_MON >= 4 && LIFE_MON <= 9 ? "heat" : "streaks";
+  const LIFE_T = LIFE_MON === 12 || LIFE_MON <= 2 ? [-5, 15] : LIFE_MON >= 6 && LIFE_MON <= 8 ? [15, 28] : [10, 25];
+  const life = { view: LIFE_DEFAULT, kind: "wet", md: window.NWDefaults ? NWDefaults.seoulMd() : "05-05", wperiod: "year", tperiod: "range:06-01:09-30", o: { tmin: LIFE_T[0], tmax: LIFE_T[1], dry: true, wind: 5, h1: 6, h2: 9, hum: null }, am: [7, 9], pm: [17, 19], weekdays: true };
   const rec = { view: "records", period: "all", date: null };
   const reqL = { n: 0 };
   const hoursOpts = Array.from({ length: 24 }, (_, h) => [h, `${h}시`]);
   const pct = (v) => (v === null || v === undefined ? "—" : `${num(v, 1)}%`);
-  const stSelect = (id) => `<div><label for="${id}">관측지점</label><select id="${id}">${opts((meta.stations || []).map((s) => [s.station_id, `${s.station_id} ${s.station_name}${s.region ? ` · ${s.region}` : ""}`]), state.station)}</select></div>`;
+  const stSelect = (id) => `<div><label for="${id}">관측지점</label><select id="${id}">${opts((meta.stations || []).map((s) => [s.station_id, `${s.station_name} (${s.station_id})${s.region ? ` · ${s.region}` : ""}`]), state.station)}</select></div>`;
   const subNav = (views, cur, hrefOf) => `<nav class="sx-sub" aria-label="세부 질문">${views.map(([v, l, b]) => `<a href="${hrefOf(v)}" class="${v === cur ? "on" : ""}"${v === cur ? ' aria-current="true"' : ""}>${E(l)}${b ? `<small>${E(b)}</small>` : ""}</a>`).join("")}</nav>`;
   const rulesList = (rules, extra = []) => `<details class="sx-rules"><summary>계산 기준</summary><ul>${[...(rules || []), ...extra].map((l) => `<li>${E(l)}</li>`).join("")}</ul></details>`;
   const DAILY_RULES = () => (meta?.rules || []).slice(0, 3);
@@ -1419,7 +1428,7 @@
     else dateView(out, r, url);
   }
   function recordsView(out, r, url) {
-    const list = (l) => `<div><h3>${E(l.label)} (${E(l.unit)})<small>${l.note ? `${E(l.note)} · ` : ""}관측 ${num(l.observed, 0)}일${l.missing ? ` · 자료 없음 ${num(l.missing, 0)}일` : ""}</small></h3>${l.items.length ? `<ol>${l.items.map((x) => `<li><span class="r">${x.rank}위</span><span><a href="#" data-date="${x.date}" title="그날의 날씨 보기">${ymdDot(x.date)}</a></span><b>${num(x.value, 1)}${E(l.unit)}</b></li>`).join("")}</ol>` : `<p class="muted">기록 없음(0보다 큰 날이 없음)</p>`}</div>`;
+    const list = (l) => `<div><h3>${E(l.label)} (${E(l.unit)})<small>${l.note ? `${E(l.note)} · ` : ""}관측 ${num(l.observed, 0)}일${l.missing ? ` · 자료 없음 ${num(l.missing, 0)}일` : ""}</small></h3>${l.items.length ? `<ol>${l.items.map((x) => `<li><span class="r">${x.rank}위</span><span><a href="${E(storyDayHref({ ymd: x.date }))}" data-date="${x.date}" title="그날의 날씨 보기">${ymdDot(x.date)}</a></span><b>${num(x.value, 1)}${E(l.unit)}</b></li>`).join("")}</ol>` : `<p class="muted">기록 없음(0보다 큰 날이 없음)</p>`}</div>`;
     const top = r.lists.find((l) => l.id === "max_high")?.items[0];
     const low = r.lists.find((l) => l.id === "min_low")?.items[0];
     const rain = r.lists.find((l) => l.id === "rain_high")?.items[0];

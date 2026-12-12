@@ -11,7 +11,7 @@
     if (detail == null || String(detail).trim() === "") return "";
     const id = `itp${++seq}`;
     const label = o.label || "산출 기준";
-    return `<button type="button" class="it-btn" aria-expanded="false" aria-controls="${id}" aria-label="${label} 자세히 보기" title="${label}"><span aria-hidden="true">ⓘ</span></button><span class="it-pop" id="${id}" role="note" hidden>${detail}</span>`;
+    return `<button type="button" class="it-btn" aria-expanded="false" aria-controls="${id}" aria-label="${/자세히/.test(label) ? label : `${label} 자세히 보기`}" title="${label}"><span aria-hidden="true">ⓘ</span></button><span class="it-pop" id="${id}" role="note" hidden>${detail}</span>`;
   };
   const tagHtml = (tag) => (tag ? `<span class="it-tag">${tag}</span>` : "");
   const note = (tag, detail, o = {}) => `<p class="it-note${o.cls ? ` ${o.cls}` : ""}"${o.id ? ` id="${o.id}"` : ""}>${tagHtml(tag)}${btn(detail, o)}</p>`;

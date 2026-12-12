@@ -2,7 +2,7 @@
 import { ymdToDn, dnToYmd } from "./stats-engine.mjs";
 import { shiftDate } from "./season-calendar.mjs";
 import { recentContext, validDate } from "./weather-context-engine.mjs";
-export const GRID_SOURCE = "기상청 초단기실황 · 동일 격자 비교";
+export const GRID_SOURCE = "기상청 초단기실황 · 같은 위치끼리 비교";
 export const GRID_CONTRACT = "grid-v1";
 const numeric = (v) => {
   if (typeof v !== "number" && typeof v !== "string") return null;
@@ -114,8 +114,8 @@ export function recentGridContext({ daily, today, maxHour = 23, grid, rows = [] 
     message: !validGrid(grid)
       ? "이 지역의 실황 격자 연결이 없어 비교할 수 없어요."
       : hour === null
-        ? "오늘 동일 격자의 실황 기온이 아직 없어 비교 시각을 정하지 못했어요. ASOS·예보로 대체하지 않아요."
-        : `${today} ${hour}시 KST · 동일 격자(${Number(grid.nx)},${Number(grid.ny)}) 초단기실황`,
+        ? "오늘 이 지역의 실황 기온이 아직 없어 비교 시각을 정하지 못했어요. 다른 자료로 대신 채우지 않아요."
+        : `${today} ${hour}시 · 이 지역 초단기실황(같은 위치끼리 비교)`,
     recent7: {
       ...result.recent7,
       computed: hour !== null,
@@ -128,6 +128,6 @@ export function recentGridContext({ daily, today, maxHour = 23, grid, rows = [] 
     },
     dailySource: "기상청 ASOS 공식 일자료 · 완료된 과거 날짜만 (위 격자 실황 비교와 별개)",
     policy:
-      "오늘·어제·직전 7일은 모두 동일 격자의 같은 KST 정시 초단기실황입니다. 예보·다른 격자·ASOS 값을 섞지 않습니다. 없는 날짜는 표본에서 제외하고 n/7로 표시합니다. 아래 최고·최저 표는 별도 ASOS 공식 일자료이며 오늘의 불완전한 최고·최저나 격자 정시 극값을 일극값으로 쓰지 않습니다.",
+      "오늘·어제·직전 7일은 모두 이 지역 같은 위치의 같은 정시 초단기실황이에요. 예보나 다른 위치·다른 자료 값을 섞지 않아요. 없는 날짜는 표본에서 제외하고 n/7로 표시합니다. 아래 최고·최저 표는 별도 ASOS 공식 일자료이며 오늘의 불완전한 최고·최저나 격자 정시 극값을 일극값으로 쓰지 않습니다.",
   };
 }

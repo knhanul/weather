@@ -301,7 +301,7 @@ test("API(2단계): 각 화면의 표와 CSV 가 같고, 잘못된 입력은 400
   const rd = fakeRes();
   await api({ method: "GET" }, rd, new URL("/api/stats/date?station=108&date=2024-05-05", "http://x"));
   const jd = JSON.parse(rd.body);
-  assert.equal(jd.fields.find((f) => f.key === "precipitation").note, "공란(기상청 일자료 관례상 무강수)");
+  assert.equal(jd.fields.find((f) => f.key === "precipitation").note, "빈 칸 = 비 안 옴(기상청 일자료 표기)");
   assert.equal(jd.fields.find((f) => f.key === "max_temperature_time").value, "14:32");
   assert.equal(jd.weekday, "일");
   for (const bad of ["/api/stats/life/day?station=108&date=04-31", "/api/stats/life/outdoor?station=108&tmin=30&tmax=10", "/api/stats/life/commute?station=108&am=9-7", "/api/stats/life/streaks?station=108&kind=x", "/api/stats/date?station=108&date=2023-02-29"]) {

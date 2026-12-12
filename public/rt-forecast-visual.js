@@ -34,7 +34,7 @@
       <p class="fv-meta">${esc(d.station.name)} · 지금부터 ${h0h >= 18 ? "내일 아침" : "오늘 밤"}까지 <span class="rt-badge fc">예보</span></p>
       <p class="fv-big">${h0.ta ?? "–"}<span>℃</span></p>
       <p class="fv-sky">${esc(h0.pty && h0.pty !== "없음" ? h0.pty : h0.sky || "하늘 자료 없음")} · ${hh(h0.time)}시</p>
-      <p class="fv-sum">${tas.length ? `${Math.min(...tas)}~${Math.max(...tas)}℃` : "기온 자료 없음"} · 강수확률 최대 ${pops.length ? `${Math.max(...pops)}%` : "자료 없음"} · ${mm > 0 || lt1 ? `예상 강수량 ${mm > 0 ? `${Math.round(mm * 10) / 10}mm` : ""}${lt1 ? `${mm > 0 ? " + " : ""}1mm 미만 ${lt1}시간` : ""}` : noPcp === span.length ? "강수량 예보 없음" : "강수 없음 예보"}${noPcp && noPcp < span.length ? ` (${noPcp}시간 강수량 자료 없음)` : ""}</p></div>
+      <p class="fv-sum">${tas.length ? (Math.min(...tas) === Math.max(...tas) ? `${tas[0]}℃` : `${Math.min(...tas)}~${Math.max(...tas)}℃`) : "기온 자료 없음"} · 강수확률 최대 ${pops.length ? `${Math.max(...pops)}%` : "자료 없음"} · ${mm > 0 || lt1 ? `예상 강수량 ${mm > 0 ? `${Math.round(mm * 10) / 10}mm` : ""}${lt1 ? `${mm > 0 ? " + " : ""}1mm 미만 ${lt1}시간` : ""}` : noPcp === span.length ? "강수량 예보 없음" : "강수 없음 예보"}${noPcp && noPcp < span.length ? ` (${noPcp}시간 강수량 자료 없음)` : ""}</p></div>
       <div class="fv-hstrip">${strip}</div>
       <p class="rt-note fv-rel">발표: 초단기 ${esc(hm(rel.ultra?.base) || "없음")} · 단기 ${esc(hm(rel.vilage?.base) || "없음")}${[rel.ultra, rel.vilage].some((x) => x?.freshness?.state === "stale") ? ` <span class="rt-badge bad">지연</span>` : ""}</p></section>`;
   }
@@ -196,7 +196,9 @@
   }
   // 4) 10일 알약: 예보 최저~최고 막대(색) 뒤에 선택 기준 평균 최저~최고(회색 알약)
   function pills(d, main) {
-    const ds = d.days || [];
+    // 끝쪽의 '예보 없음' 날은 빼서 제목의 날 수와 실제 줄 수가 맞게(중기예보가 아직 안 들어온 날)
+    const ds = (d.days || []).slice();
+    while (ds.length && ds.at(-1).none) ds.pop();
     const pi = ["all", "r10", "r5"].indexOf(main);
     const xs = []; for (const x of ds) { for (const v of [x.max, x.min, x.maxCmp?.[pi]?.mean, x.minCmp?.[pi]?.mean]) if (v != null) xs.push(v); }
     if (!xs.length) return `<section class="card"><h2>10일 예보</h2><p class="rt-ins">예보 자료가 없습니다</p></section>`;
@@ -208,10 +210,10 @@
       const base = bm != null && bn != null ? `<i class="fv-base" style="left:${P(bn).toFixed(1)}%;width:${(P(bm) - P(bn)).toFixed(1)}%" title="평균 ${bn}~${bm}℃"></i>` : "";
       const bar = x.max != null && x.min != null ? `<i class="fv-rng" style="left:${P(x.min).toFixed(1)}%;width:${Math.max(1.5, P(x.max) - P(x.min)).toFixed(1)}%"></i>` : x.max != null || x.min != null ? `<i class="fv-dot" style="left:${P(x.max ?? x.min).toFixed(1)}%"></i>` : "";
       const dm = x.maxCmp?.[pi]?.diff;
-      return `<li${x.offset === 0 ? ' class="today"' : ""}><span class="fv-d"><b>${x.offset === 0 ? "오늘" : x.offset === 1 ? "내일" : `${+x.date.slice(8, 10)}일`}</b><small>${dow(x.date)}</small></span><span class="fv-i">${x.none ? "–" : iconSvg(k, false, 28, x.wf || x.sky || "")}</span><span class="fv-p">${x.pop == null ? "" : `<small class="${x.pop >= 60 ? "wet" : ""}">☂${x.pop}%</small>`}</span>
+      return `<li${x.offset === 0 ? ' class="today"' : ""}><span class="fv-d"><b>${x.offset === 0 ? "오늘" : x.offset === 1 ? "내일" : `${+x.date.slice(8, 10)}일`}</b><small>${dow(x.date)}</small></span><span class="fv-i">${x.none || !(x.wf || x.sky) ? "–" : iconSvg(k, false, 28, x.wf || x.sky)}</span><span class="fv-p">${x.pop == null ? "" : `<small class="${x.pop >= 60 ? "wet" : ""}">☂${x.pop}%</small>`}</span>
         <span class="fv-v lo">${x.none ? "" : x.min ?? "–"}°</span><span class="fv-track">${base}${bar}</span><span class="fv-v hi">${x.none ? "" : x.max ?? "–"}°${dm != null && Math.abs(dm) >= 1 ? `<em class="${cls(dm)}" title="최고기온 평균 대비 ${sg(dm)}" aria-label="최고기온 평균 대비 ${sg(dm)}">${sg(dm)}</em>` : ""}</span>${x.none ? `<span class="fv-none rt-ins">예보 없음</span>` : ""}<small class="fv-src">${esc((x.maxSource || x.minSource || x.wxSource || "").replace("예보", ""))}</small></li>`;
     }).join("");
-    return `<section class="card fv-pills" aria-label="10일 예보"><h2>${ds.length}일 예보 <span class="rt-badge fc">예보</span></h2><div class="rt-legend"><span><i class="fv-key rng"></i> 예보 최저~최고</span><span><i class="fv-key base"></i> ${esc(per ? `${per.label.replace(" 평균", "")}(${per.range}) 평균` : "기준 평균")} 같은 시기 최저~최고</span></div><ul>${rows}</ul>${window.InfoTip.note(`단기 → 중기(발표 ${esc(hm(d.releases?.midTa) || "없음")})`, `최고기온 옆 숫자 = 기준 평균 최고기온과의 차이(1℃ 이상만). 단기 = 단기예보(대략 3일), 중기 = 중기예보(발표 ${esc(hm(d.releases?.midTa) || "없음")}). 강수확률은 하루 중 가장 큰 값.`, { cls: "rt-note", label: "보는 법" })}</section>`;
+    return `<section class="card fv-pills" aria-label="${ds.length}일 예보"><h2>${ds.length}일 예보</h2><div class="rt-legend"><span><i class="fv-key rng"></i> 예보 최저~최고</span><span><i class="fv-key base"></i> ${esc(per ? `${per.label.replace(" 평균", "")}(${per.range}) 평균` : "기준 평균")} 같은 시기 최저~최고</span></div><ul>${rows}</ul>${window.InfoTip.note(`단기 → 중기(발표 ${esc(hm(d.releases?.midTa) || "없음")})`, `최고기온 옆 숫자 = 기준 평균 최고기온과의 차이(1℃ 이상만). 단기 = 단기예보(대략 3일), 중기 = 중기예보(발표 ${esc(hm(d.releases?.midTa) || "없음")}). 강수확률은 하루 중 가장 큰 값.`, { cls: "rt-note", label: "보는 법" })}</section>`;
   }
   window.RTFV = { hero, changeCard, outlookFold, chart72, pills, xOf, idxAt, within72, iconSvg, kind, dlab };
 })();

@@ -465,7 +465,8 @@
   function vsCardHtml(V, { name, plain = false } = {}) {
     const who = name || "당일";
     // plain = 명절 등 보조 탭: '갑자기 추워졌다' 같은 수능일 이야기 문구 없이 기온 차이만 설명
-    const vsTitle = plain ? `${who} 기온은 직전 일주일과 얼마나 달랐을까?` : "그 즈음보다 정말 추웠을까?";
+    // '정말 추웠을까'는 수능 한파 이야기에만. 다른 날(여름 날짜 포함)은 방향 없이 묻는다
+    const vsTitle = plain || evKind() !== "suneung" ? `${who} 기온은 직전 일주일과 얼마나 달랐을까?` : "그 즈음보다 정말 추웠을까?";
     if (!V || !V.n) {
       return `<section class="ds-vs" aria-label="그 즈음 대비">
         <h3 class="ds-vstitle">${E(vsTitle)}</h3>
@@ -789,7 +790,7 @@
     const v = r.values;
     if (r.dateStatus !== "ok") return "";
     if (!fin(v.rain)) return `<span class="muted">강수 자료 없음</span>`;
-    let t = v.rain >= 0.1 ? `<b class="dy-wet">강수 ${fmt(v.rain)}mm</b>` : `<span class="muted" title="${r.rainNorm === "blank0" ? "일강수량 공란 = 기상청 관례상 무강수" : "0mm"}">강수 없음</span>`;
+    let t = v.rain >= 0.1 ? `<b class="dy-wet">강수 ${fmt(v.rain)}mm</b>` : `<span class="muted" title="${r.rainNorm === "blank0" ? "기상청 일자료에서 강수량 칸이 비어 있으면 비가 오지 않은 날이에요" : "0mm"}">강수 없음</span>`;
     if (fin(v.nsnow) && v.nsnow > 0) t += ` <b class="dy-snow">신적설 ${fmt(v.nsnow)}cm</b>`;
     return t;
   }
@@ -998,7 +999,7 @@
     STORIES = [...(D.stories || []), ...((H && H.hourly.stories) || [])].sort((a, b) => a.priority - b.priority).slice(0, 4);
     const C = D.counts;
     $("dsStory").innerHTML = `<h3 class="ds-h">짧은 이야기와 근거 ${window.InfoTip.sub(`실제 관측 · 최대 4개`, `조건을 만족할 때만, 실제 관측으로(최대 4개)`, { label: "기준" })}</h3>
-      ${STORIES.length ? `<ol class="ds-stories">${STORIES.map((s, i) => `<li><p>${E(s.text)}</p><a href="#" data-ev="${i}" class="ds-ev">근거 보기 ›</a><div class="ds-evbox" id="dsEv${i}" hidden></div></li>`).join("")}</ol>` : `<p class="muted">조건을 만족하는 이야기가 없습니다(자료가 적음).</p>`}
+      ${STORIES.length ? `<ol class="ds-stories">${STORIES.map((s, i) => `<li><p>${E(s.text)}</p><button type="button" data-ev="${i}" class="ds-ev linkish" aria-controls="dsEv${i}" aria-expanded="false">근거 보기 ›</button><div class="ds-evbox" id="dsEv${i}" hidden></div></li>`).join("")}</ol>` : `<p class="muted">조건을 만족하는 이야기가 없습니다(자료가 적음).</p>`}
       <details class="sx-rules"><summary>센 해 · 뺀 해</summary><ul>${C.rules.map((c) => `<li><b>${E(c.label)}</b>(${E(c.cond)}): ${c.k}번 / 자료가 있는 ${c.n}개 해${c.k ? ` — ${c.hitYears.join("·")}` : ""}${Object.keys(c.excludedYearsByReason).length ? ` · 뺀 해: ${Object.entries(c.excludedYearsByReason).map(([r, ys]) => `${E(STATUS(r))} ${ys.join("·")}`).join(" / ")}` : ""}${c.show ? "" : " <span class=\"muted\">(이 계절이 아니고 0번이라 위에는 숨김)</span>"}</li>`).join("")}</ul></details>
       <details class="sx-rules"><summary>계산 기준</summary><ul>
         <li>해마다 이날 = 해마다 정확히 그 날짜(${E(specLabel())}) 하루의 공식 일자료. 같은 날의 평균은 내지 않고, 조건을 만족한 해를 셉니다. 주변 날짜를 섞지 않고, 빠진 해가 있어도 기간을 늘리지 않습니다.</li>
@@ -1017,6 +1018,7 @@
     const exc = ev.excluded && !Array.isArray(ev.excluded) ? Object.entries(ev.excluded).map(([r, ys]) => `${STATUS(r)} ${ys.join("·")}`).join(" / ") : Array.isArray(ev.excluded) ? ev.excluded.join("·") : "";
     box.innerHTML = `<ul><li>지표: ${E({ rain: "일강수량", avg: "일평균기온", max: "일최고기온", min: "일최저기온", nsnow: "신적설", ta: "정시 기온", date: "날짜 대응" }[ev.metric] || ev.metric)}</li><li>계산: ${E(ev.formula || "")}</li>${ev.years?.length ? `<li>해당 연도: ${[...new Set(ev.years)].join("·")}</li>` : ""}${ev.hours?.length ? `<li>시각: ${ev.hours.map((h) => `${h}시`).join("·")}</li>` : ""}${exc ? `<li>뺀 해: ${E(exc)}</li>` : ""}</ul>`;
     box.hidden = !box.hidden;
+    document.querySelector(`[data-ev="${i}"]`)?.setAttribute("aria-expanded", String(!box.hidden));
     const target = document.querySelector(`#sday [data-sec="${s.target}"]`);
     if (target && !box.hidden) {
       if (s.metric && s.target === "hourly" && HM[s.metric] && st.hm !== s.metric) { st.hm = s.metric; replaceView(); renderHour(); }

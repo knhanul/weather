@@ -4,9 +4,11 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const sg = (d, u = "℃") => (d == null ? "–" : `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}${u}`);
   const v1 = (v, u = "℃") => (v == null ? "–" : `${v}${u}`);
+  // 기준 이름과 범위를 함께 쓰되 "1990년 이후 평균 1990~2025"처럼 같은 해를 두 번 쓰지 않게
+  const perLbl = (p) => { const n = String(p.label || ""), y = String(p.range || "").split("~")[0]; return y && n.startsWith(`${y}년`) ? `${esc(n.replace(`${y}년 이후`, `${p.range}년`))}` : `${esc(n)}<small>${esc(p.range)}</small>`; };
   const COLORS = { obs: "#0d1b3d", fcst: "#026ef8", all: "#8a4b00", r10: "#0e7a3e", r5: "#c0262d" };
   // ---------------------------------------------------------------- 공통: 기준 선택
-  const BASIS = [["cmp", "전체 비교"], ["all", "전체 기간"], ["r10", "최근 10년"], ["r5", "최근 5년"]];
+  const BASIS = [["cmp", "세 기준 모두"], ["all", "전체 기간"], ["r10", "최근 10년"], ["r5", "최근 5년"]];
   const NWBasis = {
     get() {
       const u = new URLSearchParams(location.hash.split("?")[1] || "").get("basis");
@@ -127,7 +129,7 @@
             <dl class="rt-vals"><div><dt>습도</dt><dd>${v1(v.hm, "%")}</dd></div><div><dt>1시간 강수</dt><dd>${v1(v.rn1, "mm")}</dd></div><div><dt>강수형태</dt><dd>${esc(v.pty ?? "–")}</dd></div><div><dt>바람</dt><dd>${esc(v.windDir ?? "")} ${v1(v.ws, "m/s")}</dd></div></dl>
           </div>
           ${fresh.state === "stale" ? `<p class="result bad rt-stale">${esc(fresh.text)}. 아래 값은 지금 날씨가 아닙니다.</p>` : ""}
-          ${ta ? `<div class="rt-cmp">${ta.filter((p) => ids.includes(p.id)).map((p) => `<div class="rt-cmp-i"><span>${esc(p.label)}<small>${esc(p.range)}</small></span><b>${p.mean == null ? `<em class="rt-ins">${esc(p.statusText)}</em>` : `${p.mean}℃`}</b><i class="${p.diff > 0 ? "up" : p.diff < 0 ? "down" : ""}">${p.mean == null ? "" : sg(p.diff)}</i></div>`).join("")}</div>` : ""}
+          ${ta ? `<div class="rt-cmp">${ta.filter((p) => ids.includes(p.id)).map((p) => `<div class="rt-cmp-i"><span>${perLbl(p)}</span><b>${p.mean == null ? `<em class="rt-ins">${esc(p.statusText)}</em>` : `${p.mean}℃`}</b><i class="${p.diff > 0 ? "up" : p.diff < 0 ? "down" : ""}">${p.mean == null ? "" : sg(p.diff)}</i></div>`).join("")}</div>` : ""}
           ${window.InfoTip.note(`출처: ${esc(c.source)} ${esc(c.time.slice(0, 16))}`, d.grid?.note ? esc(d.grid.note) : "", { cls: "rt-src", label: "격자 기준" })}
         </section>`
       : `<section class="card rt-now"><p class="result bad">${esc(c.message || "오늘 실황 자료가 없습니다")}</p></section>`;
@@ -136,7 +138,7 @@
     const H = window.RTHome;
     const fold = (t, html) => (html ? `<details class="card rh-fold"><summary>${t}</summary>${html.replace(/^<section class="card[^"]*"[^>]*>|<\/section>$/g, "")}</details>` : "");
     $("rtOut").innerHTML = H
-      ? H.hero(d, chartCard(d, ids)) + `<div id="rtsBox">${story}</div>` + `<p class="card rh-wklink" id="rhWeekLink"><a href="#/forecast">이번 주 예보 · 내일 날씨에서 보기 ›</a></p>` + window.RTGroups.group("nat", `<section class="card rh-nation" id="rhNation" aria-label="지금 전국은?"><h2>지금 전국은?</h2><p class="rt-load">불러오는 중…</p></section><div id="rhHist" class="rh-lazy"></div>`) + window.RTGroups.group("past", `<div id="rtsSim" class="rh-lazy"></div><div id="rhSeason" class="rh-lazy"></div><div id="rhRain" class="rh-lazy"></div><div id="rhMemo" class="rh-lazy"></div><section class="card rh-life" id="rhLife" aria-label="생활 질문"><h2>궁금한 날씨, 바로 답</h2><p class="rt-load">불러오는 중…</p></section>`) + fold("지금 값과 3개 기준 평균 비교", head) + fold("같은 시기·같은 시각 분포에서 지금 위치", distCard(d, ids)) + fold("오늘 최고·최저기온과 과거 평균", dayCard(d, ids)) + fold("습도·강수·바람도 비교", otherCard(d, ids)) + methodCard(d)
+      ? H.hero(d, chartCard(d, ids)) + `<div id="rtsBox">${story}</div>` + `<p class="card rh-wklink" id="rhWeekLink"><a href="#/forecast">이번 주 예보 · 앞으로 날씨에서 보기 ›</a></p>` + window.RTGroups.group("nat", `<section class="card rh-nation" id="rhNation" aria-label="지금 전국은?"><h2>지금 전국은?</h2><p class="rt-load">불러오는 중…</p></section><div id="rhHist" class="rh-lazy"></div>`) + window.RTGroups.group("past", `<div id="rtsSim" class="rh-lazy"></div><div id="rhSeason" class="rh-lazy"></div><div id="rhRain" class="rh-lazy"></div><div id="rhMemo" class="rh-lazy"></div><section class="card rh-life" id="rhLife" aria-label="생활 질문"><h2>궁금한 날씨, 바로 답</h2><p class="rt-load">불러오는 중…</p></section>`) + fold("지금 값과 3개 기준 평균 비교", head) + fold("같은 시기·같은 시각 분포에서 지금 위치", distCard(d, ids)) + fold("오늘 최고·최저기온과 과거 평균", dayCard(d, ids)) + fold("습도·강수·바람도 비교", otherCard(d, ids)) + methodCard(d)
       : head + `<div id="rtsBox">${story}</div>` + chartCard(d, ids) + `<div id="rtsSim"></div>` + distCard(d, ids) + dayCard(d, ids) + otherCard(d, ids) + methodCard(d);
     bindChart();
     if (H) H.fill(d);
@@ -145,7 +147,7 @@
   function distCard(d, ids) {
     const ta = d.current.compare?.ta;
     if (!ta) return "";
-    const rows = ta.filter((p) => ids.includes(p.id)).map((p) => `<tr><th scope="row">${esc(p.label)}<small>${esc(p.range)}</small></th><td>${p.percentile == null ? `<span class="rt-ins">${esc(p.rankNote || p.statusText || "표본 부족")}</span>` : `${p.percentile}`}</td><td>${p.percentile == null ? "–" : `높은 쪽 ${p.rankHigh}위 / ${p.samples}`}</td><td>${p.p10 == null ? "–" : `${p.p10}~${p.p90}℃`}${p.outside ? ` <b class="${p.outside > 0 ? "up" : "down"}">(${sg(p.outside)} 벗어남)</b>` : ""}</td><td>${p.max ? `${p.max.value}℃ <small>${esc(p.max.date)}</small>` : "–"}</td><td>${p.min ? `${p.min.value}℃ <small>${esc(p.min.date)}</small>` : "–"}</td></tr>`).join("");
+    const rows = ta.filter((p) => ids.includes(p.id)).map((p) => `<tr><th scope="row">${perLbl(p)}</th><td>${p.percentile == null ? `<span class="rt-ins">${esc(p.rankNote || p.statusText || "표본 부족")}</span>` : `${p.percentile}`}</td><td>${p.percentile == null ? "–" : `높은 쪽 ${p.rankHigh}위 / ${p.samples}`}</td><td>${p.p10 == null ? "–" : `${p.p10}~${p.p90}℃`}${p.outside ? ` <b class="${p.outside > 0 ? "up" : "down"}">(${sg(p.outside)} 벗어남)</b>` : ""}</td><td>${p.max ? `${p.max.value}℃ <small>${esc(p.max.date)}</small>` : "–"}</td><td>${p.min ? `${p.min.value}℃ <small>${esc(p.min.date)}</small>` : "–"}</td></tr>`).join("");
     return `<section class="card rt-dist"><h2>같은 시기·같은 시각 분포에서 지금 위치</h2><div class="tbl-wrap"><table class="rt-tbl"><thead><tr><th>기준</th><th>백분위</th><th>순위</th><th>보통 범위(10~90%)</th><th>과거 최고</th><th>과거 최저</th></tr></thead><tbody>${rows}</tbody></table></div>${window.InfoTip.note(`${esc(d.current.hour)}시 정시 · 같은 월일 ±7일`, `${esc(d.current.hour)}시 정시 관측, 같은 월일 ±7일. 실황은 격자 값이고 분포는 ASOS 관측소 값이라 장소가 조금 다를 수 있습니다.`, { cls: "rt-note" })}</section>`;
   }
   function dayCard(d, ids) {

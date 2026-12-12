@@ -35,7 +35,7 @@ test("바람 체감(NWS 2001): 공식값·적용 범위(10℃ 이하, 1.3411m/s 
 
 test("시간 판정: 강수형태·강수확률·강수량(‘1mm 미만’은 무강수 아님)·자료 없음은 판단 보류", () => {
   const { RTAct: A } = load();
-  const c = A.COND_DEFAULT;
+  const c = { ...A.COND_DEFAULT, tMin: 10, tMax: 25 }; // 기본 기온 범위는 계절마다 달라 시험은 10~25℃로 고정
   assert.equal(A.hourCheck({ time: "2026-10-18 10:00:00", ta: 15, ws: 2, pty: "없음", pop: 10, pcp: "강수없음", pcpMm: 0 }, c).status, "pass");
   assert.equal(A.hourCheck({ time: "2026-10-18 10:00:00", ta: 15, ws: 2, pty: "없음", pop: 10, pcp: "강수 없음", pcpMm: null }, c).status, "pass");
   const lt1 = A.hourCheck({ time: "2026-10-18 10:00:00", ta: 15, ws: 2, pty: "없음", pop: 10, pcp: "1mm 미만", pcpMm: null }, c);
@@ -51,7 +51,7 @@ test("시간 판정: 강수형태·강수확률·강수량(‘1mm 미만’은 �
 
 test("구간 찾기: 2시간 이상 연속만, 선호 시간대와 겹치는 구간 먼저, 판단 보류는 구간을 끊음, 24시간 한도", () => {
   const { RTAct: A } = load();
-  const c = { ...A.COND_DEFAULT };
+  const c = { ...A.COND_DEFAULT, tMin: 10, tMax: 25 };
   // 00시부터 30시간: 2~3시(새벽, 2시간), 10시 단독(1시간), 13~16시(4시간), 18시 pop 없음, 19~20시(2시간)
   const ok = new Set([2, 3, 10, 13, 14, 15, 16, 19, 20]);
   const hs = fc("2026-10-18 00:00", 30, (i) => (i === 18 ? { pop: null } : ok.has(i) ? {} : { ta: 5 }));
@@ -79,12 +79,12 @@ test("기기 설정: 잘못된 값은 기본값, 저장·되돌리기, 관심 �
   const w = load({ "nw.activity": JSON.stringify({ tMin: 12, tMax: 99, wind: 4, popMax: 20, minRun: 3, prefFrom: 5, prefTo: 8, hours: 12 }), "nw.interests": JSON.stringify({ walk: false, junk: true }) });
   const A = w.RTAct;
   const c = A.loadCond();
-  assert.equal(c.tMin, 12); assert.equal(c.tMax, 25); assert.equal(c.wind, 4); assert.equal(c.minRun, 3); assert.equal(c.hours, 12);
+  assert.equal(c.tMin, 12); assert.equal(c.tMax, A.COND_DEFAULT.tMax); assert.equal(c.wind, 4); assert.equal(c.minRun, 3); assert.equal(c.hours, 12);
   assert.equal(A.isDefaultCond(c), false);
   A.saveCond(null); assert.equal(w.store["nw.activity"], undefined); assert.equal(A.isDefaultCond(A.loadCond()), true);
   const it = A.loadInterests(); assert.equal(it.walk, false); assert.equal(it.chill, true); assert.equal("junk" in it, false);
   // 거꾸로 된 기온 범위는 기본 범위로
-  w.store["nw.activity"] = JSON.stringify({ tMin: 20, tMax: 15 }); assert.equal(A.loadCond().tMin, 10);
+  w.store["nw.activity"] = JSON.stringify({ tMin: 20, tMax: 15 }); assert.equal(A.loadCond().tMin, A.COND_DEFAULT.tMin);
   // 하루 구간: 내 설정에서 저장한 모양을 rt-story-visuals 가 그대로 읽음
   A.writeJ("nw.segments", [{ id: "s0", label: "등교", from: 8, to: 9 }]);
   assert.equal(w.RTViz.loadSegs()[0].label, "등교");

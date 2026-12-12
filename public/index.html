@@ -579,7 +579,7 @@
         <div class="nav-group nav-main" role="group" aria-labelledby="navLookup">
           <p class="nav-label" id="navLookup">조회</p>
           <a href="#/today" data-page="today">오늘 날씨</a>
-          <a href="#/forecast" data-page="forecast">내일 날씨</a>
+          <a href="#/forecast" data-page="forecast">앞으로 날씨</a>
           <div class="nav-row"><a href="#/stats/overview" data-page="dash" data-grp="past" class="nav-parent">지난 날씨</a><button type="button" class="nav-exp" id="navExp" data-name="지난 날씨" aria-controls="navStats" aria-expanded="false" aria-label="지난 날씨 하위 메뉴 펼치기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
           <div class="nav-sub" id="navStats" role="group" aria-label="지난 날씨 하위 메뉴">
             <a href="#/stats/overview" data-sub="overview">한눈에 보기</a>
@@ -603,7 +603,7 @@
           </div>
           <a href="#/my" data-page="mysettings">내 설정</a>
         </div>
-        <div class="nav-group" role="group" aria-labelledby="navAdmin">
+        <div class="nav-group" role="group" aria-labelledby="navAdmin" id="navAdminGroup" hidden>
           <p class="nav-label" id="navAdmin">관리</p>
           <a href="#/collect" data-page="collect">자료수집</a>
           <a href="#/gaps" data-page="gaps">미적재 현황</a>
@@ -632,7 +632,7 @@
         <p class="geo-note" id="geoNote" role="status" hidden></p>
         <p class="login-note" id="loginNote" role="status" hidden><span id="loginNoteText"></span><button type="button" id="loginNoteClose">닫기</button></p>
         <section class="page" id="today" aria-label="오늘 날씨"></section>
-        <section class="page" id="forecast" aria-label="내일 날씨"></section>
+        <section class="page" id="forecast" aria-label="앞으로 날씨"></section>
         <section class="page" id="dash">
           <div class="st-panel" id="tabOverview">
           <p class="muted dash-note" id="dashNote" hidden></p>
@@ -683,12 +683,13 @@
         <section class="page" id="hourly">
           <div class="card">
             <div class="row">
-              <div><label>지점</label><select id="hStation"></select></div>
-              <div><label>시작</label><input id="hFrom" type="datetime-local" step="3600" /></div>
-              <div><label>종료</label><input id="hTo" type="datetime-local" step="3600" /></div>
+              <div><label for="hStation">지점</label><select id="hStation"></select></div>
+              <div><label for="hFrom">시작</label><input id="hFrom" type="datetime-local" step="3600" /></div>
+              <div><label for="hTo">종료</label><input id="hTo" type="datetime-local" step="3600" /></div>
               <button id="hQuery">조회</button>
             </div>
             <div id="hBar"></div>
+            <p class="muted" data-it-tag="0시 강수 = 전날 몫 · — = 값 없음, 0 = 비 안 옴" data-it-label="표 읽는 법">시각마다 그 전 1시간의 관측이에요. 0시 강수량은 전날 23~24시 몫이라 기상청 일강수량에서는 전날에 들어가요. 표의 “—”는 값이 없는 칸(관측이 없거나 받지 못함), “0”은 관측했고 비가 오지 않은 칸이에요.</p>
             <p class="muted" id="hMsg"></p>
             <div id="hResult" class="vw-result" aria-live="polite"></div>
             <div class="vw-pager" id="hPager" hidden>
@@ -702,9 +703,9 @@
           <div class="card">
             <p class="muted" data-it-tag="공식 일자료 · 없는 날은 시간자료 집계" data-it-label="자료 기준">기상청 공식 일자료를 보여 주고, 공식 일자료가 없는 날은 시간자료로 집계한 값(표시: 시간자료 집계)을 보여 줍니다. 둘은 다를 수 있습니다.</p>
             <div class="row">
-              <div><label>지점</label><select id="dStation"></select></div>
-              <div><label>시작</label><input id="dFrom" type="date" /></div>
-              <div><label>종료</label><input id="dTo" type="date" /></div>
+              <div><label for="dStation">지점</label><select id="dStation"></select></div>
+              <div><label for="dFrom">시작</label><input id="dFrom" type="date" /></div>
+              <div><label for="dTo">종료</label><input id="dTo" type="date" /></div>
               <button id="dQuery">조회</button>
             </div>
             <div id="dBar"></div>
@@ -924,7 +925,7 @@
           <div class="fa-body">
             <ul class="fa-menu">
               <li><a href="#/today">오늘 날씨</a> — 지금 기온이 과거 같은 날·같은 시각보다 얼마나 다른지, 앞으로 12시간과 오늘의 이야기</li>
-              <li><a href="#/forecast">내일 날씨</a> — 72시간·10일 예보를 그림과 그래프로, 과거 평균과 함께</li>
+              <li><a href="#/forecast">앞으로 날씨</a> — 72시간·10일 예보를 그림과 그래프로, 과거 평균과 함께</li>
               <li><a href="#/stats/overview">지난 날씨</a> — 연도별·지역별 비교, 생활 속 날씨, 날씨 기록</li>
               <li><a href="#/stories/day">날씨 이야기</a> — 날짜로 보는 날씨(양력·음력 아무 날짜나 해마다), 날씨 배틀(날짜끼리 비교), 질문으로 보는 날씨</li>
               <li><a href="#/hourly-weather">날씨 자료실</a> — 시간별·일별 관측 원자료 보기와 CSV 내려받기</li>
@@ -955,7 +956,7 @@
     let dashCache = null;
     function fillStations(sel) {
       const list = (dashCache?.stations || []).filter((s) => s.enabled);
-      sel.innerHTML = list.map((s) => `<option value="${s.station_id}">${s.station_id} ${s.station_name}</option>`).join("");
+      sel.innerHTML = list.map((s) => `<option value="${s.station_id}">${s.station_name} (${s.station_id})</option>`).join("");
     }
     // 대시보드 자료: 느리거나 실패해도 화면이 비지 않게(불러오는 중 → 실패 안내·다시 시도). 실패하면 false, 던지지 않는다.
     let dashLoading = null;
@@ -1241,7 +1242,7 @@
         <span>${daily ? "최근 일평균" : "최근"} <b>${nf(last?.temperature, "°C")}</b> ${tt(last)}</span>
         <span>강수 합계 <b>${rainN ? nf(Math.round(rainSum * 10) / 10, "mm") : "—"}</b> ${rainN ? `<small>(강수 값 있는 ${rainN}${u})</small>` : "<small>(강수 값 없음)</small>"}</span>
         ${daily ? `<span>평균 습도 <b>${humN ? nf(Math.round(humSum / humN), "%") : "—"}</b> <small>(일평균의 평균)</small></span>` : latestObsStats()}
-        ${missing > 0 ? `<span title="관측이 없거나 기온이 NULL인 ${u}은 선을 끊어 표시합니다">기온 결측 <b>${nf(missing)}</b><small>${u}</small></span>` : ""}`;
+        ${missing > 0 ? `<span title="관측이 없거나 기온 값이 없는 ${u}은 선을 끊어 표시합니다">기온 결측 <b>${nf(missing)}</b><small>${u}</small></span>` : ""}`;
     }
     function niceStep(raw) {
       const pow = Math.pow(10, Math.floor(Math.log10(raw || 1)));
@@ -2038,7 +2039,7 @@
     // ---------- 상단 띠: 화면 이름·설명, 상태 칩 ----------
     const PAGE_HEAD = {
       today: ["조회", "오늘 날씨", "지금 날씨가 전체 기간·최근 10년·최근 5년 같은 시기와 비교해 얼마나 다른지 (일자료 1970년~, 시간자료 1990년~)"],
-      forecast: ["조회", "내일 날씨", "앞으로의 날씨가 과거 같은 시기와 얼마나 다를지 — 단기·중기예보와 전체 기간·최근 10년·최근 5년 평균 (일자료 1970년~, 시간자료 1990년~)"],
+      forecast: ["조회", "앞으로 날씨", "앞으로의 날씨가 과거 같은 시기와 얼마나 다를지 — 단기·중기예보와 전체 기간·최근 10년·최근 5년 평균 (일자료 1970년~, 시간자료 1990년~)"],
       dash: ["조회", "지난 날씨", "관측 자료로 보는 우리 동네 날씨 (일자료 1970년~, 시간자료 1990년~)"],
       sday: ["날씨 이야기", "날짜로 보는 날씨", "양력·음력 아무 날짜나 — 해마다 그날의 날씨를 1970년부터의 관측으로"],
       mysettings: ["조회", "내 설정", "로그인 없이 이 기기에만 — 하루 구간·산책·러닝 조건·관심 카드·기본 지점"],
@@ -2067,7 +2068,7 @@
       const d = dashCache;
       if (!d) { $("phChips").innerHTML = ""; return; }
       const chips = [];
-      const adminView = ADMIN_PAGES.has(currentPage); // 수집·저장소 상태 칩은 관리 화면에서만(조회 화면은 공식 최신 시각만)
+      const adminView = ADMIN_PAGES.has(currentPage) && canAdmin(); // 저장소·인증키·수집 칩은 관리자에게만 // 수집·저장소 상태 칩은 관리 화면에서만(조회 화면은 공식 최신 시각만)
       const md = (v) => String(v || "").slice(5, 16); // 'YYYY-MM-DD HH:MM' → 'MM-DD HH:MM'
       if (d.latestOfficialHour) chips.push(`<li><span class="chip" title="기상청이 확정한 관측 자료는 하루 이틀 늦게 나와요. 지금 날씨는 실황으로 따로 보여 드려요. (${esc(d.timezone || "Asia/Seoul")})"><i></i><span><span class="wide">확정 자료 </span>${esc(md(d.latestOfficialHour))}까지</span></span></li>`);
       if (!adminView) { $("phChips").innerHTML = chips.join(""); return; }
@@ -2125,6 +2126,7 @@
       const on = Boolean(me.authEnabled);
       document.querySelector("header.ph").classList.toggle("has-auth", on);
       $("navUsers").hidden = !(on && me.role === "admin");
+      $("navAdminGroup").hidden = !canAdmin(); // 관리 메뉴는 관리자에게만(로그인 기능이 꺼진 서버는 예전처럼 보임)
       document.querySelectorAll('nav a[data-page]').forEach((a) => {
         const lock = isLockedPage(a.dataset.page);
         a.classList.toggle("locked", lock);
@@ -2906,9 +2908,9 @@
           html += `        <div class="dl-field-top">`;
           html += `          <span class="dl-field-name">${esc(f.name_ko)}</span>`;
           if (f.unit) html += `  <span class="dl-field-unit">(${esc(f.unit)})</span>`;
-          html += `          <span class="dl-field-col">${esc(f.key)}</span>`;
+          html += `          <span class="dl-field-col" title="내려받은 파일(CSV)의 열 이름">${esc(f.key)}</span>`;
           if (isReq) html += `   <span class="badge req" title="레코드 식별을 위한 필수 컬럼">필수</span>`;
-          if (!avail) html += `  <span class="badge off" title="현재 DB 테이블에 컬럼이 미존재하여 NULL 처리됩니다">미보유</span>`;
+          if (!avail) html += `  <span class="badge off" title="아직 모으지 않는 항목이라 빈 칸으로 나와요">미보유</span>`;
           html += `        </div>`;
           if (f.desc) html += `    <div class="dl-field-desc">${esc(f.desc)}</div>`;
           html += `      </div>`;

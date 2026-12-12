@@ -47,7 +47,15 @@
     bottom.push([x(c.p10), String(c.p10)], [x(c.p90), String(c.p90)]);
     // 아래 줄: 평균 우선, 10·90% 값은 겹치지 않을 때만
     const placed = [];
-    for (const [px, t] of bottom) { const w = t.length * 6 + 6; if (placed.some(([q, qw]) => Math.abs(q - px) < (w + qw) / 2)) continue; placed.push([px, w]); s += `<text x="${clamp(px, 2, width - 2)}" y="52" font-size="10.5" text-anchor="${ta(px, w / 2)}" fill="${C.muted}">${esc(t)}</text>`; }
+    // 글자 폭: 한글은 숫자보다 넓어(10.5px 글꼴에서 한글 ≈11px, 숫자·기호 ≈6.2px) 실제 놓이는 왼쪽·오른쪽 끝으로 겹침을 잼(가장자리에서 start/end 로 붙는 것까지)
+    const tw = (t) => [...t].reduce((n, ch) => n + (/[\u3131-\uD7A3]/.test(ch) ? 11 : 6.2), 0) + 4;
+    for (const [px, t] of bottom) {
+      const w = tw(t), anc = ta(px, w / 2), cx = clamp(px, 2, width - 2);
+      const l = anc === "start" ? cx : anc === "end" ? cx - w : cx - w / 2, r = l + w;
+      if (placed.some(([ql, qr]) => l < qr + 3 && r > ql - 3)) continue;
+      placed.push([l, r]);
+      s += `<text x="${cx}" y="52" font-size="10.5" text-anchor="${anc}" fill="${C.muted}">${esc(t)}</text>`;
+    }
     s += `</svg>`;
     const cap = `<span class="vz-key" title="같은 시기 기록을 줄 세웠을 때 가운데 80%(10~90%)"><i class="k-band"></i>보통 범위 ${c.p10}~${c.p90}${esc(u)}</span><span class="vz-key"><i class="k-mean"></i>평균 ${f1(c.mean)}${esc(u)}</span><span class="vz-key"><i class="k-dot${fc ? " fc" : ""}"></i>${word} ${f1(c.value)}${esc(u)}</span>${fin(c.min) && fin(c.max) ? `<span class="vz-key">최저 ${c.min}${esc(u)}${c.minDate ? `(${esc(c.minDate.slice(0, 4))})` : ""} ~ 최고 ${c.max}${esc(u)}${c.maxDate ? `(${esc(c.maxDate.slice(0, 4))})` : ""}</span>` : ""}<span class="vz-key">${c.range ? `${esc(c.range)}년 ` : ""}같은 시기 표본 ${c.N}개</span>`;
     return fig(s, cap, `vz-dist${lead ? " is-lead" : ""}`);
