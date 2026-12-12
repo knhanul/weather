@@ -31,7 +31,10 @@
   const mainId = () => (basis() === "cmp" ? "all" : basis());
   const pickP = (list, id = mainId()) => (list || []).find((p) => p.id === id) || null;
   const others = (list) => (basis() === "cmp" ? (list || []).filter((p) => p.id !== "all") : []);
-  const nm = (p) => `${String(p.label).replace(" 평균", "")} ${p.range}`;
+  // "1990년 이후 1990~2025"처럼 같은 해를 두 번 쓰지 않게 → "1990~2025년"
+  const nm = (p) => { const n = String(p.label).replace(" 평균", ""), y = String(p.range || "").split("~")[0]; return y && n.startsWith(`${y}년 이후`) ? `${p.range}년` : `${n} ${p.range}`; };
+  // 순위: 가운데보다 위면 따뜻한 쪽에서, 아래면 추운 쪽에서 센다
+  const warmRank = (p) => (p.rankHigh <= (p.samples + 1) / 2 ? `따뜻한 쪽에서 ${p.rankHigh}번째` : `추운 쪽에서 ${p.samples - p.rankHigh + 1}번째`);
   const ICON = { 맑음: "☀️", 구름많음: "⛅", 흐림: "☁️", 비: "🌧️", "비/눈": "🌨️", 눈: "❄️", 소나기: "🌦️", 빗방울: "🌦️", "빗방울눈날림": "🌨️", 눈날림: "🌨️" };
   const iconTxt = (t) => (!t ? "" : ICON[t] || (/눈/.test(t) ? "❄️" : /비|소나기/.test(t) ? "🌧️" : /흐/.test(t) ? "☁️" : /구름/.test(t) ? "⛅" : /맑/.test(t) ? "☀️" : ""));
   const icon = (h) => iconTxt(h?.pty && h.pty !== "없음" ? h.pty : h?.sky) || "·";
@@ -64,8 +67,8 @@
     if (p && (p.percentile == null || !p.min || !p.max)) meter = `<p class="rt-ins rh-meter">${esc(nm(p))} 분포·순위: 비교 데이터 부족${p.samples != null ? `(표본 ${p.samples}개, 60개 이상 필요)` : ""}</p>`;
     else if (p) {
       const lo = p.min.value, hi = p.max.value, pos = (x) => Math.max(0, Math.min(100, ((x - lo) / (hi - lo)) * 100));
-      if (window.RTViz) meter = `<div class="rh-meter rh-meter2" id="rhMeter">${window.RTViz.dist({ type: "dist", metric: "ta", unit: "℃", value: v.ta, valueKind: "obs", label: `${c.hour}시 기온`, mean: p.mean, p10: p.p10, p90: p.p90, min: lo, minDate: p.min.date, max: hi, maxDate: p.max.date, N: p.samples, range: p.range })}<p class="rh-ends rh-ends2"><span>${esc(nm(p))} 같은 시기 이 시각 ${p.samples}개 중 따뜻한 쪽 ${p.rankHigh}위</span></p></div>`;
-      else meter = `<div class="rh-meter" aria-label="과거 같은 시기 이 시각 분포에서 지금 위치"><div class="rh-bar"><i class="rh-band" style="left:${pos(p.p10)}%;width:${pos(p.p90) - pos(p.p10)}%"></i><i class="rh-avg" style="left:${pos(p.mean)}%"></i><b class="rh-dot" style="left:${pos(v.ta)}%"></b></div><div class="rh-ends"><span>${lo}℃ <small>${esc(p.min.date.slice(0, 4))}</small></span><span>${esc(nm(p))} 같은 시기 이 시각 ${p.samples}개 중 따뜻한 쪽 ${p.rankHigh}위</span><span>${hi}℃ <small>${esc(p.max.date.slice(0, 4))}</small></span></div></div>`;
+      if (window.RTViz) meter = `<div class="rh-meter rh-meter2" id="rhMeter">${window.RTViz.dist({ type: "dist", metric: "ta", unit: "℃", value: v.ta, valueKind: "obs", label: `${c.hour}시 기온`, mean: p.mean, p10: p.p10, p90: p.p90, min: lo, minDate: p.min.date, max: hi, maxDate: p.max.date, N: p.samples, range: p.range })}<p class="rh-ends rh-ends2"><span>${esc(nm(p))} 같은 시기 이 시각 ${p.samples}개 중 ${warmRank(p)}</span></p></div>`;
+      else meter = `<div class="rh-meter" aria-label="과거 같은 시기 이 시각 분포에서 지금 위치"><div class="rh-bar"><i class="rh-band" style="left:${pos(p.p10)}%;width:${pos(p.p90) - pos(p.p10)}%"></i><i class="rh-avg" style="left:${pos(p.mean)}%"></i><b class="rh-dot" style="left:${pos(v.ta)}%"></b></div><div class="rh-ends"><span>${lo}℃ <small>${esc(p.min.date.slice(0, 4))}</small></span><span>${esc(nm(p))} 같은 시기 이 시각 ${p.samples}개 중 ${warmRank(p)}</span><span>${hi}℃ <small>${esc(p.max.date.slice(0, 4))}</small></span></div></div>`;
     }
     return `<section class="card rh-hero${stale ? " is-stale" : ""}" aria-label="지금 날씨">
       <p class="rh-meta">${esc(d.station.name)} · ${esc(c.time.slice(11, 16))} 실황 ${stale ? `<span class="rt-badge bad">지연</span>` : `<span class="rt-badge ok">최신</span>`}</p>
