@@ -564,7 +564,7 @@
     <button type="button" class="ab-menu" id="abMenu" aria-label="메뉴 열기" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <a class="ab-brand" href="#/stats/overview" aria-label="이날 한눈에 보기"><img src="/brand/inal-logo.svg" alt="" width="33" height="24" /></a>
     <p class="ab-title" id="abTitle">지난 날씨</p>
-    <span class="ab-meta" id="abMeta" aria-label="기상청 확정 관측자료가 있는 마지막 시각"></span>
+    <span class="ab-meta" id="abMeta" aria-label="기상청 공식 확정 관측자료가 있는 마지막 시각"></span>
   </div>
   <div class="drawer-backdrop" id="drBackdrop"></div>
   <div class="layout">
@@ -2070,7 +2070,10 @@
       const chips = [];
       const adminView = ADMIN_PAGES.has(currentPage) && canAdmin(); // 저장소·인증키·수집 칩은 관리자에게만 // 수집·저장소 상태 칩은 관리 화면에서만(조회 화면은 공식 최신 시각만)
       const md = (v) => String(v || "").slice(5, 16); // 'YYYY-MM-DD HH:MM' → 'MM-DD HH:MM'
-      if (d.latestOfficialHour) chips.push(`<li><span class="chip" title="기상청이 확정한 관측 자료는 하루 이틀 늦게 나와요. 지금 날씨는 실황으로 따로 보여 드려요. (${esc(d.timezone || "Asia/Seoul")})"><i></i><span><span class="wide">확정 자료 </span>${esc(md(d.latestOfficialHour))}까지</span></span></li>`);
+      // 공식 확정 자료가 어제(KST) 것이면 '어제 HH:MM' — 하루 늦게 나오는 공식 자료임을 바로 알 수 있게
+      const officialWhen = (v) => { const s = String(v || ""); const yst = new Date(Date.now() + 9 * 3600000 - 86400000).toISOString().slice(0, 10); return s.slice(0, 10) === yst ? `어제 ${s.slice(11, 16)}` : md(s); };
+      const OFFICIAL_TIP = "기상청이 검증한 공식 관측 자료는 하루 늦게 나와요. 지금 날씨는 실황으로 따로 계속 업데이트돼요.";
+      if (d.latestOfficialHour) chips.push(`<li><span class="chip" title="${OFFICIAL_TIP} (${esc(d.timezone || "Asia/Seoul")})"><i></i><span><span class="wide">공식 확정 자료 </span>${esc(officialWhen(d.latestOfficialHour))}까지</span></span></li>`);
       if (!adminView) { $("phChips").innerHTML = chips.join(""); return; }
       const pg = d.storage === "postgresql" || d.storage === "mysql"; // 이름은 예전 그대로: DB 연결 여부
       chips.push(`<li${pg ? ` class="opt"` : ""}><span class="chip ${pg ? "c-ok" : "c-warn"}" title="저장소: ${esc(d.storage || "json")}"><i></i>${pg ? "DB 연결됨" : "JSON 모드"}</span></li>`);
