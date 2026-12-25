@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { ytdCompare, cumulativeYear, firstHotDay, firstHotSeasons, derivedCompare, outdoorWindow, basePeriods, hourlyCompare, dailyCompare, kst, createBaselineCache, HOURLY_FIELDS, DAILY_FIELDS, diffWord, WINDOW_DAYS, MIN_YEAR_SHARE, MIN_IN_YEAR_SHARE, MIN_SAMPLES_RANK } from "./rt-baseline.mjs";
 import { StatsError, unknownStationMsg, hourlyLastDay, ymdToDn, OUTDOOR_DEFAULT, outdoorLabel } from "./stats-engine.mjs";
 import { windHours } from "./rt-forecast-wind.mjs";
-import { hourlyForecast, shortDaySummary, extremesByDate, midByDate, stitchDays, addDays } from "./rt-forecast.mjs";
+import { hourlyForecast, todayHours, todayExtremes, shortDaySummary, extremesByDate, midByDate, stitchDays, addDays } from "./rt-forecast.mjs";
 
 const pad = (n) => String(n).padStart(2, "0");
 const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? NaN : Number(v));
@@ -180,9 +180,9 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     // NAS 왕복을 줄이려고 서로 기대지 않는 조회는 한꺼번에
     const G = out.grid;
     const [ncstRows, ultraRel, vilRel, ext] = G && rt
-      ? await Promise.all([rt.ncst(G.nx, G.ny, `${k.ymd} 00:00:00`, `${k.ymd} 23:59:59`), lite ? null : rt.latestRelease("KMA_ULTRA_FCST", G.nx, G.ny), lite ? null : rt.latestRelease("KMA_VILAGE_FCST", G.nx, G.ny), rt.dayExtremes(G.nx, G.ny, k.ymd)])
+      ? await Promise.all([rt.ncst(G.nx, G.ny, `${k.ymd} 00:00:00`, `${k.ymd} 23:59:59`), rt.latestRelease("KMA_ULTRA_FCST", G.nx, G.ny), rt.latestRelease("KMA_VILAGE_FCST", G.nx, G.ny), rt.dayExtremes(G.nx, G.ny, k.ymd)])
       : [[], null, null, {}];
-    const [ultraRows, vilRows] = lite ? [[], []] : await Promise.all([ultraRel ? rt.fcst("KMA_ULTRA_FCST", G.nx, G.ny, ultraRel.base) : [], vilRel ? rt.fcst("KMA_VILAGE_FCST", G.nx, G.ny, vilRel.base) : []]);
+    const [ultraRows, vilRows] = await Promise.all([ultraRel ? rt.fcst("KMA_ULTRA_FCST", G.nx, G.ny, ultraRel.base) : [], vilRel ? rt.fcst("KMA_VILAGE_FCST", G.nx, G.ny, vilRel.base) : []]);
     if (hs) out.asos = { lastDay: hourlyLastDay(hs), note: "ASOS 시간자료는 매일 11시 30분에 전날까지 받습니다(오늘 관측은 아직 없음)" };
     // 실황(오늘 00시 ~ 지금)
     const obs = new Map();
@@ -210,38 +210,24 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     }
     out.current = cur || { freshness: fr, values: null, message: "오늘 실황 자료가 없습니다" };
     // 시간별: 관측(실황) + 예보(초단기 → 단기), 과거 평균 3종
-    const fc = new Map(); // fcst 벽시계 → { value, source, base }
-    const put = (rows, source, base, cat) => { for (const r of rows) if (r.category === cat && !fc.has(r.fcst)) fc.set(r.fcst, { value: num(r.value), source, base: r.release || base }); };
-    if (ultraRel) put(ultraRows, "초단기예보", ultraRel.base, "T1H");
-    if (vilRel) put(vilRows, "단기예보", vilRel.base, "TMP");
     out.releases = {
       ultra: ultraRel ? { base: ultraRel.base, freshness: freshness(ultraRel.base, nowMs, STALE_MIN.ULTRA) } : null,
       vilage: vilRel ? { base: vilRel.base, freshness: freshness(vilRel.base, nowMs, STALE_MIN.VILAGE) } : null,
     };
-    const hours = [];
-    for (let h = 0; h < 24; h++) {
-      const w = `${k.ymd} ${pad(h)}:00:00`;
-      const o = obs.get(w);
-      const b = hourBase(hs, st.station_id, k.ymd, h, "ta", NaN);
-      const row = { hour: h, time: w, obs: o && Number.isFinite(num(o.T1H)) ? num(o.T1H) : null, fcst: null, fcstSource: null, fcstBase: null, base: Object.fromEntries(b.map((x) => [x.id, x.mean])) };
-      if (row.obs === null && (!lastBase || w > lastBase)) {
-        const f = fc.get(w);
-        if (f && Number.isFinite(f.value)) Object.assign(row, { fcst: f.value, fcstSource: f.source, fcstBase: f.base });
-      }
-      hours.push(row);
-    }
-    out.hours = hours;
+    const hours = todayHours({ ymd: k.ymd, ncstRows, ultraRows, vilRows, ultraBase: ultraRel?.base, vilBase: vilRel?.base });
+    out.hours = hours.map((h) => ({ ...h, base: Object.fromEntries(hourBase(hs, st.station_id, k.ymd, h.hour, "ta", NaN).map((x) => [x.id, x.mean])) }));
     out.baseStatus = Object.fromEntries(hourBase(hs, st.station_id, k.ymd, 15, "ta", NaN).map((x) => [x.id, { status: x.status, statusText: x.statusText, validYears: x.validYears, yearsInPeriod: x.yearsInPeriod, samples: x.samples }]));
-    // 오늘 최고·최저 예보(단기예보 TMX·TMN) vs 공식 일자료 최고·최저 과거 평균
+    // 오늘 최고·최저(지난 시각은 실황, 남은 시각은 예보) vs 공식 일자료 최고·최저 과거 평균
     if (lite) await loadRefs(sid, "D", [k.ymd], ["max", "min"]);
     const store = lite && dayRefs(null, sid, k.ymd, "max") && dayRefs(null, sid, k.ymd, "min") ? null : await statsData.get(st.station_id);
     const dayOut = {};
-    for (const [cat, field] of [["TMX", "max"], ["TMN", "min"]]) {
-      const v = ext[cat] ? num(ext[cat].value) : NaN;
-      dayOut[field] = { kind: "fcst", source: "단기예보", base: ext[cat]?.base ?? null, value: fin(v), compare: brief(dayBase(store, st.station_id, k.ymd, field, v)), note: "예보값 — 기록 경신 여부는 관측으로만 확정" };
+    const dayExt = todayExtremes(hours, { tmx: ext.TMX, tmn: ext.TMN });
+    for (const field of ["max", "min"]) {
+      const x = dayExt[field];
+      dayOut[field] = { ...x, compare: brief(dayBase(store, st.station_id, k.ymd, field, x.value ?? NaN)), note: x.kind === "obs" ? "정시 실황값 — 기록 경신 여부는 공식 일자료로만 확정" : "예보값 — 기록 경신 여부는 관측으로만 확정" };
     }
     out.day = dayOut;
-    // /api/rt/now(히어로 먼저): 같은 계산의 앞부분만(현재 실황·3개 기준 비교·오늘 최고·최저 예보). 예보 시간표·이야기는 /api/rt/today
+    // /api/rt/now(히어로 먼저): 같은 계산의 앞부분만(현재 실황·3개 기준 비교·오늘 최고·최저). 예보 시간표·이야기는 /api/rt/today
     if (lite) return { ok: true, now: out.now, date: out.date, station: out.station, method: out.method, periods: out.periods, grid: out.grid, current: out.current, day: out.day, part: "now" };
     out.stories = stories(out);
     return out;
@@ -272,7 +258,8 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     if (!g || g.nx == null) return { ...out, message: "이 지점에는 예보 격자가 없습니다", hours: [], days: [], week: null, changes: [] };
     out.mapping = { grid: `${g.nx},${g.ny}`, midTa: g.ta_reg_id, midLand: g.land_reg_id, note: `단기예보 = 5km 격자(${g.nx},${g.ny}), 중기기온 = 도시 ${g.ta_reg_id}, 중기육상 = 광역 ${g.land_reg_id}. ASOS ${st.station_name}(${st.station_id}) 관측소와 같은 곳이 아닙니다.` };
     const weekStart = addDays(k.ymd, -((new Date(`${k.ymd}T00:00:00Z`).getUTCDay() + 6) % 7)); // 월요일
-    const [ultraRel, vilRel, ext, ta, land] = await Promise.all([
+    const [ncstRows, ultraRel, vilRel, ext, ta, land] = await Promise.all([
+      rt.ncst(g.nx, g.ny, `${k.ymd} 00:00:00`, `${k.ymd} 23:59:59`),
       rt.latestRelease("KMA_ULTRA_FCST", g.nx, g.ny), rt.latestRelease("KMA_VILAGE_FCST", g.nx, g.ny),
       rt.extremesAll(g.nx, g.ny, weekStart < k.ymd ? weekStart : k.ymd, addDays(k.ymd, 12)),
       g.ta_reg_id ? rt.midItems("KMA_MID_TA", g.ta_reg_id, `${addDays(k.ymd, -3)} 00:00:00`) : [],
@@ -298,6 +285,14 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     const extremes = extremesByDate(ext);
     const mid = midByDate(ta, land);
     const days = stitchDays({ today: k.ymd, extremes, shortDays: shortDaySummary(hours), mid });
+    // 오늘 줄은 /api/rt/today·now 의 오늘 최고·최저와 같은 값. 새벽 발표의 아침 최저는 '오늘 아침' 이야기(T02)가 쓰도록 남긴다
+    {
+      const d0 = days[0], e = extremes.get(k.ymd);
+      Object.assign(d0, { morningMin: d0.min, morningMinBase: d0.minBase });
+      const x = todayExtremes(todayHours({ ymd: k.ymd, ncstRows, ultraRows, vilRows, ultraBase: ultraRel?.base, vilBase: vilRel?.base }), { tmx: e?.TMX.at(-1), tmn: e?.TMN.at(-1) });
+      for (const f of ["max", "min"]) if (x[f].value !== null) Object.assign(d0, { [f]: x[f].value, [`${f}Source`]: x[f].source, [`${f}Base`]: x[f].base, [`${f}Kind`]: x[f].kind });
+      if (x.max.value !== null) { delete d0.maxRange; delete d0.none; }
+    }
     const cmpDay = (d, field, v) => brief(dayBase(store, st.station_id, d, field, Number.isFinite(v) ? v : NaN));
     for (const d of days) {
       d.maxCmp = cmpDay(d.date, "max", d.max);
@@ -529,7 +524,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     out.now_rank = c?.values && c.freshness?.state === "fresh" ? { kind: "실황(확정 아님 — 정시 실황)", time: c.time, value: c.values.ta, periods: c.compare.ta.map((p) => ({ id: p.id, label: p.label, range: p.range, rankHigh: p.rankHigh, rankLow: p.rankLow, samples: p.samples, percentile: p.percentile, max: p.max, min: p.min })) } : null;
     out.rain1h = c?.values && c.compare?.rn ? { value: c.values.rn1, time: c.time, periods: c.compare.rn.map((p) => ({ id: p.id, label: p.label, range: p.range, max: p.max, samples: p.samples })) } : null;
     out.days = (f.days || []).filter((d) => d.max != null || d.min != null).slice(0, 10).map((d) => ({
-      date: d.date, kind: "예상(예보)", max: d.max, min: d.min, maxSource: d.maxSource, maxBase: d.maxBase,
+      date: d.date, kind: "예상(예보)", max: d.max, min: d.min, maxKind: d.maxKind ?? "fcst", minKind: d.minKind ?? "fcst", maxSource: d.maxSource, maxBase: d.maxBase,
       periods: d.maxCmp.map((p, i) => ({ id: p.id, label: p.label, range: p.range, recMax: p.max, recMin: d.minCmp[i].min, gapMax: d.max != null && p.max ? Math.round((d.max - p.max.value) * 10) / 10 : null, gapMin: d.min != null && d.minCmp[i].min ? Math.round((d.min - d.minCmp[i].min.value) * 10) / 10 : null })),
     }));
     out.rule = "기록 = 같은 시기(±7일) 공식 일자료 최고·최저(확정 관측). 예보값은 '예상'으로만 표시하고 기록 경신을 확정하지 않습니다. 근접 = 기록과 1℃ 이내.";
@@ -589,7 +584,7 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
     if (mx && mx.value != null && mx.compare[0].mean != null) {
       const a = mx.compare[0];
       const w = diffWord(a.diff);
-      s.push({ id: "day-max", title: `오늘 최고기온 예보 ${mx.value}℃`, value: `${mx.value}℃`, periods: mx.compare.map((x) => ({ label: x.label, range: x.range, mean: x.mean, diff: x.diff })), text: `${a.range}년 같은 시기 최고기온 평균 ${a.mean}℃와 ${w === "비슷" ? `비슷합니다(${sign(a.diff)}℃)` : `비교해 ${sign(a.diff)}℃입니다`}.${a.max && mx.value >= a.max.value ? " 같은 시기 과거 최고에 근접하거나 넘는 예보입니다(예보값이라 기록은 확정하지 않음)." : ""}`, basis: `단기예보 ${mx.base?.slice(0, 16)} 발표 vs ASOS 공식 일자료`, asOf: mx.base?.slice(0, 16), weight: Math.abs(a.diff ?? 0) - 0.5 });
+      s.push({ id: "day-max", title: `오늘 최고기온${mx.kind === "obs" ? "" : " 예보"} ${mx.value}℃`, value: `${mx.value}℃`, periods: mx.compare.map((x) => ({ label: x.label, range: x.range, mean: x.mean, diff: x.diff })), text: `${a.range}년 같은 시기 최고기온 평균 ${a.mean}℃와 ${w === "비슷" ? `비슷합니다(${sign(a.diff)}℃)` : `비교해 ${sign(a.diff)}℃입니다`}.${a.max && mx.value >= a.max.value ? ` 같은 시기 과거 최고에 근접하거나 넘는 ${mx.kind === "obs" ? "실황입니다(공식 일자료가 나오기 전이라" : "예보입니다(예보값이라"} 기록은 확정하지 않음).` : ""}`, basis: `${mx.source} ${mx.base?.slice(0, 16)}${mx.kind === "obs" ? "" : " 발표"} vs ASOS 공식 일자료`, asOf: mx.base?.slice(0, 16), weight: Math.abs(a.diff ?? 0) - 0.5 });
     }
     return s.sort((a, b) => b.weight - a.weight).map(({ weight, ...x }) => x);
   }
@@ -657,12 +652,12 @@ export function createRtApi({ rt: rtSrc, statsHourly, statsData, stations, json,
       if (all0.mean != null && r5?.mean != null) { const all = all0; const d = round1(r5.mean - all.mean); C.push({ key: "r5-vs-all", ruleId: "r5-vs-all", eventId: `${sid}|r5-vs-all|${k.ymd}`, basisId: "r5", basisFixed: "최근 5년과 1990년 이후를 서로 비교하는 이야기", topic: "climate", path: "stat", phenomenon: "최근 5년 변화", kind: "관측", U: unusualFromDiff(d, 1.5), A: LIFE_VALUE.climate, T: TIME_VALUE.timeless, material: { d: roundTo(d, 1) }, samples: r5.validYears, minSamples: 4, title: `최근 5년 이맘때 이 시각은 장기 평균보다 ${d > 0 ? "따뜻했어요" : d < 0 ? "서늘했어요" : "비슷했어요"}`, text: `${c.hour}시 기준 최근 5년(${r5.range}) 평균 ${r5.mean}℃, 1990년 이후(${all.range}) 평균 ${all.mean}℃ — 차이 ${sg(d)}℃.`, method: "ASOS 정시 관측, 같은 월일 ±7일·같은 시각, 해마다 평균 후 같은 무게.", basis: "ASOS 정시 관측, 해마다 평균 후 같은 무게" }); }
     }
     const w = f.week;
-    if (w?.anomaly?.[bi]?.diff != null) { const a = w.anomaly[bi]; C.push({ key: `week-${w.from}`, ruleId: "week", eventId: `${sid}|week|${w.from}`, basisId: basis, chart: { type: "week", from: w.from, to: w.to, basisId: basis, range: a.range, days: w.days.map((x) => ({ date: x.date, max: x.max, min: x.min, source: x.source, meanMax: x.maxCmp?.[bi]?.mean ?? null, meanMin: x.minCmp?.[bi]?.mean ?? null })), today: k.ymd }, topic: "temperature", lifeDecision: "week", path: "stat", phenomenon: "이번 주 기온", kind: w.fcDays ? (w.obsDays ? "혼합" : "예보") : "관측", U: unusualFromDiff(a.diff, 3), A: LIFE_VALUE.day, T: tv(`${w.from} 00:00`, `${w.to} 23:59`), material: { d: roundTo(a.diff, 1) }, samples: a.values, minSamples: 5, title: `이번 주(${w.from.slice(5)}~${w.to.slice(5)})는 이맘때보다 ${a.diff > 0 ? "따뜻한" : "쌀쌀한"} 편${w.fcDays ? "일 전망" : ""}`, text: `관측 ${w.obsDays}일 + 예보 ${w.fcDays}일의 최고·최저기온을 ${a.range}년 같은 날 평균과 비교한 평균 차이 ${sg(a.diff)}℃.`, method: "지난 날 ASOS 공식 일자료, 오늘부터 단기·중기예보. 최고·최저기온 각각의 (값 − 같은 시기 평균)을 평균.", basis: "지난 날 ASOS 공식 일자료, 오늘부터 단기·중기예보" }); }
+    if (w?.anomaly?.[bi]?.diff != null) { const a = w.anomaly[bi]; C.push({ key: `week-${w.from}`, ruleId: "week", eventId: `${sid}|week|${w.from}`, basisId: basis, chart: { type: "week", from: w.from, to: w.to, basisId: basis, range: a.range, days: w.days.map((x) => ({ date: x.date, max: x.max, min: x.min, source: x.source, meanMax: x.maxCmp?.[bi]?.mean ?? null, meanMin: x.minCmp?.[bi]?.mean ?? null })), today: k.ymd }, topic: "temperature", lifeDecision: "week", path: "stat", phenomenon: "이번 주 기온", kind: w.fcDays ? (w.obsDays ? "혼합" : "예보") : "관측", U: unusualFromDiff(a.diff, 3), A: LIFE_VALUE.day, T: tv(`${w.from} 00:00`, `${w.to} 23:59`), material: { d: roundTo(a.diff, 1) }, samples: a.values, minSamples: 5, title: `이번 주(${w.from.slice(5)}~${w.to.slice(5)})는 이맘때보다 ${a.diff > 0 ? "따뜻한" : "쌀쌀한"} 편${w.fcDays ? "일 전망" : ""}`, text: `관측 ${w.obsDays}일 + 예보 ${w.fcDays}일의 최고·최저기온을 ${a.range}년 같은 날 평균과 비교한 평균 차이 ${sg(a.diff)}℃.`, method: "지난 날 ASOS 공식 일자료, 오늘부터 단기·중기예보(오늘 지난 시각은 실황). 최고·최저기온 각각의 (값 − 같은 시기 평균)을 평균.", basis: "지난 날 ASOS 공식 일자료, 오늘부터 단기·중기예보(오늘 지난 시각은 실황)" }); }
     for (const d of w?.days || []) {
       const a = d.maxCmp?.[0];
       if (d.source === "관측" && a?.newHigh) C.push({ key: `rec-obs-${d.date}`, ruleId: "rec-obs", eventId: `${sid}|rec-obs|${d.date}`, basisId: "all", basisFixed: "기록은 보유 자료 전체(같은 시기)에서 찾아요", topic: "temperature", lifeDecision: "record", path: "stat", phenomenon: "기록", kind: "관측", U: 1, A: LIFE_VALUE.climate, T: tv(`${d.date} 00:00`, `${d.date} 23:59`), material: { v: d.max }, samples: a.samples, minSamples: MIN_SAMPLES_RANK, title: `${d.date.slice(5)} 최고기온 ${d.max}℃, 이맘때 기록 중 가장 높아요`, text: `${a.range}년 같은 시기(±${WINDOW_DAYS}일) 최고기온 ${a.samples}개 중 가장 높았던 ${a.max.value}℃(${a.max.date})보다 높아요(관측 확정).`, method: "ASOS 공식 일자료 최고기온, 같은 월일 ±7일 표본(60개 이상).", basis: "ASOS 공식 일자료" });
     }
-    for (const d of f.days || []) if (d.nearRecord) C.push({ key: `rec-fc-${d.date}`, ruleId: "rec-fc", eventId: `${sid}|rec-fc|${d.date}`, basisId: "all", basisFixed: "기록은 보유 자료 전체(같은 시기)에서 찾아요", topic: "temperature", lifeDecision: "record", path: "stat", phenomenon: "기록", kind: "예보", U: 0.9, A: LIFE_VALUE.day, T: tv(`${d.date} 00:00`, `${d.date} 23:59`), material: { v: roundTo(d.max, 1) }, samples: d.maxCmp?.[0]?.samples ?? 0, minSamples: MIN_SAMPLES_RANK, title: `${d.date.slice(5)} 낮 기온, 같은 시기 가장 높았던 값에 가까운 예보`, text: `최고 ${d.max}℃ 예보 — 이맘때 가장 높았던 값 ${d.nearRecord.record.value}℃(${d.nearRecord.record.date}). 예보값이라 기록으로 말하지 않아요.`, method: "단기·중기예보 최고기온 vs ASOS 공식 일자료 같은 월일 ±7일 최고값, 1℃ 이내면 근접.", basis: `${d.maxSource} ${String(d.maxBase || "").slice(0, 16)} 발표` });
+    for (const d of f.days || []) if (d.nearRecord) C.push({ key: `rec-fc-${d.date}`, ruleId: "rec-fc", eventId: `${sid}|rec-fc|${d.date}`, basisId: "all", basisFixed: "기록은 보유 자료 전체(같은 시기)에서 찾아요", topic: "temperature", lifeDecision: "record", path: "stat", phenomenon: "기록", kind: d.maxKind === "obs" ? "관측" : "예보", U: 0.9, A: LIFE_VALUE.day, T: tv(`${d.date} 00:00`, `${d.date} 23:59`), material: { v: roundTo(d.max, 1) }, samples: d.maxCmp?.[0]?.samples ?? 0, minSamples: MIN_SAMPLES_RANK, title: `${d.date.slice(5)} 낮 기온, 같은 시기 가장 높았던 값에 가까운 ${d.maxKind === "obs" ? "실황" : "예보"}`, text: `최고 ${d.max}℃ ${d.maxKind === "obs" ? "실황" : "예보"} — 이맘때 가장 높았던 값 ${d.nearRecord.record.value}℃(${d.nearRecord.record.date}). ${d.maxKind === "obs" ? "공식 일자료가 나오기 전이라" : "예보값이라"} 기록으로 말하지 않아요.`, method: "단기·중기예보(오늘 지난 시각은 실황) 최고기온 vs ASOS 공식 일자료 같은 월일 ±7일 최고값, 1℃ 이내면 근접.", basis: `${d.maxSource} ${String(d.maxBase || "").slice(0, 16)}${d.maxKind === "obs" ? "" : " 발표"}` });
     // 4단계 지역 이야기(13장): 같은 공통 정시·같은 기준. 지역 간 기온차의 과거 분포는 같은 지점 집합의 시간자료로
     let regionF = null;
     if (g.rows && g.time) {

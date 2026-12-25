@@ -124,7 +124,7 @@ export function forecastCrossing(id, e, days = []) {
   if (!ev?.fcField || e.current?.date || e.current?.usable === false) return null;
   const d = days.find((x) => x.date > e.scannedTo && x.date <= e.seasonEnd && Number.isFinite(x[ev.fcField]) && ev.test(x[ev.fcField]));
   if (!d) return null;
-  return { date: d.date, value: d[ev.fcField], source: d[`${ev.fcField}Source`] || null, base: d[`${ev.fcField}Base`] || null, pos: posOf(d.date, ev.startMd) };
+  return { date: d.date, value: d[ev.fcField], source: d[`${ev.fcField}Source`] || null, base: d[`${ev.fcField}Base`] || null, kind: d[`${ev.fcField}Kind`] || "fcst", pos: posOf(d.date, ev.startMd) };
 }
 // 점그래프 자료(지난 시즌별 날짜, 올해 강조)
 export function seasonChart(e, basisId = "all") {
@@ -175,8 +175,8 @@ export function seasonCands(seasons, { sid, basis, bi, today, tv, LIFE_VALUE, ba
     } else if (!cur?.date && e.forecast && p.meanPos != null) {
       const fc = e.forecast;
       C.push({ ...base, key: `${key}-fc`, eventId: `${sid}|${e.id}|${e.season}|fc|${fc.date}`, kind: "예보", path: "life", U: Math.min(1, Math.abs(fc.pos - p.meanPos) / 14), T: tv(`${fc.date} 00:00`, `${fc.date} 23:59`), material: { fc: fc.date }, samples: p.hitSeasons,
-        title: `${dateW(fc.date)} ${ev.short} 가능성(예보 ${fc.value}${ev.unit})`,
-        text: `이번 시즌(${e.season}) ${e.scannedTo.slice(5)}까지 관측에서는 현재까지 확인되지 않음. ${fc.source || "예보"} ${String(fc.base || "").slice(5, 16)} 발표에서 ${dateW(fc.date)} ${ev.fcField === "min" ? "최저" : "최고"} ${fc.value}${ev.unit}. ${p.range}년 발생 시즌 평균 ${p.meanDate.replace("-", "/")}. 관측으로 확인되기 전까지는 가능성이에요.` });
+        title: `${dateW(fc.date)} ${ev.short} 가능성(${fc.kind === "obs" ? "실황" : "예보"} ${fc.value}${ev.unit})`,
+        text: `이번 시즌(${e.season}) ${e.scannedTo.slice(5)}까지 관측에서는 현재까지 확인되지 않음. ${fc.source || "예보"} ${String(fc.base || "").slice(5, 16)}${fc.kind === "obs" ? "" : " 발표"}에서 ${dateW(fc.date)} ${ev.fcField === "min" ? "최저" : "최고"} ${fc.value}${ev.unit}. ${p.range}년 발생 시즌 평균 ${p.meanDate.replace("-", "/")}. 공식 관측으로 확인되기 전까지는 가능성이에요.` });
     }
   }
   return C;

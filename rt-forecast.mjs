@@ -97,6 +97,40 @@ export function extremesByDate(rows) {
   return out;
 }
 
+// 오늘 0~23시 기온: 지난 시각 = 초단기실황, 그 뒤 = 초단기예보(최신) > 단기예보(최신). /api/rt/today 의 시간표와 오늘 최고·최저가 같이 쓴다
+const OBS = "초단기실황";
+const tempOf = (v) => { const n = num(v); return n > -60 && n < 60 ? n : null; }; // 기상청 결측값(-999·900 등)은 값이 아님
+export function todayHours({ ymd, ncstRows = [], ultraRows = [], vilRows = [], ultraBase = null, vilBase = null }) {
+  const obs = new Map(), fc = new Map();
+  let last = "";
+  for (const r of ncstRows) {
+    if (r.base > last) last = r.base;
+    if (r.category === "T1H") obs.set(r.base, tempOf(r.value));
+  }
+  const put = (rows, source, base, cat) => { for (const r of rows) if (r.category === cat && !fc.has(r.fcst) && tempOf(r.value) !== null) fc.set(r.fcst, { fcst: tempOf(r.value), fcstSource: source, fcstBase: r.release || base }); };
+  put(ultraRows, "초단기예보", ultraBase, "T1H");
+  put(vilRows, "단기예보", vilBase, "TMP");
+  return Array.from({ length: 24 }, (_, hour) => {
+    const time = `${ymd} ${String(hour).padStart(2, "0")}:00:00`;
+    const row = { hour, time, obs: obs.get(time) ?? null, fcst: null, fcstSource: null, fcstBase: null };
+    return row.obs === null && time > last && fc.has(time) ? { ...row, ...fc.get(time) } : row;
+  });
+}
+// 오늘 최고·최저 = 위 24시간의 가장 높은·낮은 값. 단기예보 TMX·TMN 은 낮·새벽에 나온 뒤 고쳐지지 않아, 저녁에 더 추워진 날(2026-12-25 서울: TMN 0.0℃, 19시 실황 −4.8℃)에는 실제와 어긋난다.
+// 한 시각이 빠진 것은 앞뒤 값이 있으면 넘어간다. 더 비어 있으면 TMX·TMN 을 쓰되, 이미 아는 값보다 좁게 말하지 않는다.
+export function todayExtremes(hours, { tmx = null, tmn = null } = {}) {
+  const known = hours.map((h) => (h.obs !== null ? { value: h.obs, kind: "obs", source: OBS, base: h.time, at: h.time } : h.fcst !== null ? { value: h.fcst, kind: "fcst", source: h.fcstSource, base: h.fcstBase, at: h.time } : null));
+  const full = known.length === 24 && known[0] && known[23] && known.filter((x) => !x).length <= 1;
+  const pick = (issued, better) => {
+    const v = tempOf(issued?.value);
+    if (!full && v === null) return { value: null, kind: "fcst", source: "단기예보", base: issued?.base ?? null, at: null };
+    const list = known.filter(Boolean);
+    if (!full) list.unshift({ value: v, kind: "fcst", source: "단기예보", base: issued.base, at: null });
+    return list.reduce((m, x) => (better(x.value, m.value) ? x : m));
+  };
+  return { max: pick(tmx, (a, b) => a > b), min: pick(tmn, (a, b) => a < b) };
+}
+
 // 중기: 가장 최근 발표의 날짜별 값. items = 한 구역의 최근 발표 행들(여러 tm_fc)
 export function midByDate(taItems, landItems) {
   const latest = (items) => items.reduce((m, x) => (x.tmFc > m ? x.tmFc : m), "");
