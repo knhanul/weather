@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hourlyForecast, shortDaySummary, extremesByDate, midByDate, stitchDays, forecastChanges } from "../rt-forecast.mjs";
+import { todayHours, todayExtremes, hourlyForecast, shortDaySummary, extremesByDate, midByDate, stitchDays, forecastChanges } from "../rt-forecast.mjs";
 
 const vil = [];
 for (const d of ["2026-10-13", "2026-10-14"]) for (let h = 0; h < 24; h++) {
@@ -54,4 +54,33 @@ test("이어 붙이기: 단기가 있으면 단기, 없으면 중기 / 중기 �
   const ch = forecastChanges(ext, mid, ["2026-10-14", "2026-10-17"]);
   assert.deepEqual(ch[0].max.map((x) => [x.source, x.value]), [["단기예보", 20], ["단기예보", 21], ["중기예보", 99]]); // 변화 이력은 출처를 붙여 모두 보여 줌
   assert.deepEqual(ch[1].max.map((x) => [x.source, x.value]), [["중기예보", 18], ["중기예보", 19]]);
+});
+
+// 2026-12-25 20:10 서울: 새벽 발표의 최저는 0.0℃ 였지만 저녁에 더 추워졌다
+const SEOUL = [3, 2.8, 2.5, 2.2, 1.9, 1.8, 1.4, 0.8, 0.5, 0.6, 1.1, 2.3, 2.3, 2, 1.4, 0.5, -0.6, -2.1, -3.5, -4.8];
+const at = (h) => `2026-12-25 ${String(h).padStart(2, "0")}:00:00`;
+const seoul = (skip = []) => todayHours({
+  ymd: "2026-12-25",
+  ncstRows: SEOUL.map((v, h) => ({ base: at(h), category: "T1H", value: skip.includes(h) ? "-999" : String(v) })),
+  ultraRows: [19, 20, 21].map((h) => ({ fcst: at(h), category: "T1H", value: "-6" })),
+  vilRows: [19, 20, 21, 22, 23].map((h) => ({ fcst: at(h), category: "TMP", value: "-8" })),
+  ultraBase: "2026-12-25 19:30:00", vilBase: "2026-12-25 17:00:00",
+});
+const TM = { tmx: { value: "2.0", base: "2026-12-25 11:00:00" }, tmn: { value: "0.0", base: "2026-12-25 02:00:00" } };
+test("오늘 최고·최저: 새벽 예보가 아니라 지난 실황과 남은 예보에서", () => {
+  const h = seoul();
+  assert.deepEqual([h[19].obs, h[19].fcst, h[20].fcst, h[20].fcstSource, h[23].fcst, h[23].fcstSource], [-4.8, null, -6, "초단기예보", -8, "단기예보"]);
+  const x = todayExtremes(h, TM);
+  assert.deepEqual(x.min, { value: -8, kind: "fcst", source: "단기예보", base: "2026-12-25 17:00:00", at: at(22) });
+  assert.deepEqual(x.max, { value: 3, kind: "obs", source: "초단기실황", base: at(0), at: at(0) });
+});
+test("오늘 최고·최저: 결측값은 쓰지 않고, 많이 비면 발표값을 쓰되 아는 값보다 좁게 말하지 않음", () => {
+  const one = todayExtremes(seoul([8]), TM);
+  assert.deepEqual([one.min.value, one.max.value], [-8, 3]);
+  const gaps = seoul([0, 1, 2, 3, 4, 5]);
+  assert.deepEqual([gaps[0].obs, gaps[0].fcst], [null, null]);
+  const x = todayExtremes(gaps, { ...TM, tmx: { value: "3.4", base: TM.tmx.base } });
+  assert.deepEqual([x.max.value, x.max.source, x.min.value], [3.4, "단기예보", -8]);
+  const none = todayExtremes(gaps);
+  assert.deepEqual([none.max.value, none.min.value], [null, null]);
 });

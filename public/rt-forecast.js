@@ -112,8 +112,8 @@
       if (x.none) return `<tr><th scope="row">${esc(dlab(x.date))}</th><td colspan="6" class="rt-ins">예보 없음</td></tr>`;
       const cell = (v, cmp) => `${v == null ? "–" : `<b>${v}℃</b>`}${ids.map((id) => { const c = cmp[pi(id)]; return `<br><small>${esc(c.label.replace(" 평균", ""))} ${c.mean == null ? "부족" : `${c.mean}℃${v == null ? "" : ` <span class="${cls(c.diff)}">${sg(c.diff)}</span>`}`}</small>`; }).join("")}`;
       const rain = x.rain ? (x.rain.rainHours ? `${x.rain.mm ? `${x.rain.mm}mm` : ""}${x.rain.rangeHours ? `${x.rain.mm ? " + " : ""}1mm 미만 ${x.rain.rangeHours}시간` : ""}` : "강수 없음") : "–";
-      return `<tr${x.offset === 0 ? ' class="today"' : ""}><th scope="row">${esc(dlab(x.date))}${x.offset === 0 ? " 오늘" : ""}</th><td>${esc(x.wf || x.sky || "–")}</td><td>${x.pop == null ? "–" : `${x.pop}%`}</td><td>${esc(rain)}</td><td>${cell(x.max, x.maxCmp)}${x.nearRecord ? `<br><small class="up">같은 시기 과거 최고 ${x.nearRecord.record.value}℃(${esc(x.nearRecord.record.date)})에 근접 — 예상</small>` : ""}</td><td>${cell(x.min, x.minCmp)}</td><td><small>${esc(x.maxSource || x.minSource || x.wxSource || "")} ${esc(hm(x.maxBase || x.minBase || x.wxBase))}</small></td></tr>`;
-    }).join("")}</tbody></table></div>${mobileDays(d, ids, pi)}${window.InfoTip.note("단기예보 → 중기예보", "단기예보가 있는 날은 단기예보, 그 뒤(대략 4일 이후)는 중기예보. 강수확률은 하루 중 가장 큰 값이며 더하지 않습니다. 예상 강수량은 숫자로 나온 시간만 더하고 '1mm 미만'은 시간 수로 따로 적습니다.", { cls: "rt-note" })}</section></details>`);
+      return `<tr${x.offset === 0 ? ' class="today"' : ""}><th scope="row">${esc(dlab(x.date))}${x.offset === 0 ? " 오늘" : ""}</th><td>${esc(x.wf || x.sky || "–")}</td><td>${x.pop == null ? "–" : `${x.pop}%`}</td><td>${esc(rain)}</td><td>${cell(x.max, x.maxCmp)}${x.nearRecord ? `<br><small class="up">같은 시기 과거 최고 ${x.nearRecord.record.value}℃(${esc(x.nearRecord.record.date)})에 근접 — 예상</small>` : ""}</td><td>${cell(x.min, x.minCmp)}</td><td><small>${srcOf(x)}</small></td></tr>`;
+    }).join("")}</tbody></table></div>${mobileDays(d, ids, pi)}${window.InfoTip.note("단기예보 → 중기예보", "오늘 최고·최저는 지난 시각의 실황과 남은 시각의 예보에서 고릅니다. 단기예보가 있는 날은 단기예보, 그 뒤(대략 4일 이후)는 중기예보. 강수확률은 하루 중 가장 큰 값이며 더하지 않습니다. 예상 강수량은 숫자로 나온 시간만 더하고 '1mm 미만'은 시간 수로 따로 적습니다.", { cls: "rt-note" })}</section></details>`);
     // 접힌 표: 시간별 표
     h += sec("시간별 표", () => hourlyTable(d, ids));
     h += sec("계산 기준", () => `<details class="card rt-method"><summary>계산 기준</summary><ul><li>${esc(d.method.rule)}</li><li>${esc(d.method.note)}</li><li>${esc(d.mapping?.note || "")}</li><li>최신 발표: 단기 ${esc(hm(d.releases?.vilage?.base) || "없음")}, 초단기 ${esc(hm(d.releases?.ultra?.base) || "없음")}, 중기기온 ${esc(hm(d.releases?.midTa) || "없음")}, 중기육상 ${esc(hm(d.releases?.midLand) || "없음")}.</li><li>시간별 기온 비교 = 같은 날짜 ±7일·같은 정시 ASOS 평균, 일별 = 공식 일자료 최고·최저기온 평균. 예보값으로 기록 경신을 확정하지 않습니다.</li></ul></details>`);
@@ -124,12 +124,14 @@
     const sc = out.querySelector("#fcChartHost .rt-hscroll"); if (sc) sc.scrollLeft = sx;
     try { bindFull(); bindDayTag(); } catch (e) { console.error("[앞으로 날씨] 그래프 연결", e); }
   }
+  // 오늘은 최고·최저의 출처(실황·예보)가 다를 수 있어 둘 다 적는다
+  const srcOf = (x) => [...new Set([[x.maxSource, x.maxBase], [x.minSource, x.minBase]].filter(([s]) => s).map(([s, b]) => `${s} ${hm(b)}`))].map(esc).join(" · ") || esc(`${x.wxSource || ""} ${hm(x.wxBase)}`);
   // 좁은 화면: 날짜마다 한 줄 카드(표 가로 스크롤 대신)
   function mobileDays(d, ids, pi) {
     return `<ul class="rt-dlist">${d.days.map((x) => {
       if (x.none) return `<li><b>${esc(dlab(x.date))}</b> <span class="rt-ins">예보 없음</span></li>`;
       const df = (cmp) => ids.map((id) => { const c = cmp[pi(id)]; return c.diff == null ? "" : `<span class="${cls(c.diff)}">${sg(c.diff)}</span>`; }).join(" ");
-      return `<li${x.offset === 0 ? ' class="today"' : ""}><div class="r1"><b>${esc(dlab(x.date))}</b><span>${esc(x.wf || x.sky || "")}${x.pop != null ? ` · ${x.pop}%` : ""}</span></div><div class="r2"><span>최고 <b>${x.max ?? "–"}</b> ${x.max != null ? df(x.maxCmp) : ""}</span><span>최저 <b>${x.min ?? "–"}</b> ${x.min != null ? df(x.minCmp) : ""}</span></div><small>${esc(x.maxSource || x.minSource || x.wxSource || "")} ${esc(hm(x.maxBase || x.minBase || x.wxBase))}${x.nearRecord ? ` · <span class="up">과거 최고 ${x.nearRecord.record.value}℃ 근접(예상)</span>` : ""}</small></li>`;
+      return `<li${x.offset === 0 ? ' class="today"' : ""}><div class="r1"><b>${esc(dlab(x.date))}</b><span>${esc(x.wf || x.sky || "")}${x.pop != null ? ` · ${x.pop}%` : ""}</span></div><div class="r2"><span>최고 <b>${x.max ?? "–"}</b> ${x.max != null ? df(x.maxCmp) : ""}</span><span>최저 <b>${x.min ?? "–"}</b> ${x.min != null ? df(x.minCmp) : ""}</span></div><small>${srcOf(x)}${x.nearRecord ? ` · <span class="up">과거 최고 ${x.nearRecord.record.value}℃ 근접(예상)</span>` : ""}</small></li>`;
     }).join("")}</ul><p class="rt-note rt-mob">차이는 ${ids.map((id) => esc((d.dailyPeriods || d.periods)[pi(id)].label.replace(" 평균", ""))).join(" · ")} 평균 대비(℃).</p>`;
   }
   function hourlyTable(d, ids) {

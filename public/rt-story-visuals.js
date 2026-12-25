@@ -94,7 +94,8 @@
   function range(c, { width = 340 } = {}) {
     const vals = [c.max, c.min, c.meanMax, c.meanMin, c.lowest].filter(fin); if (vals.length < 2) return "";
     const lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1), L = 54, R = 30, x = (v) => L + ((v - lo) / (hi - lo)) * (width - L - R);
-    const label = `${md(c.date)} 예보 최저 ${f1(c.min)}℃ · 최고 ${f1(c.max)}℃, 같은 시기 평균 최저 ${f1(c.meanMin)}℃ · 최고 ${f1(c.meanMax)}℃${fin(c.lowest) ? `, 같은 시기 가장 낮았던 최저 ${c.lowest}℃` : ""}.`;
+    const word = { obs: "실황", mix: "실황·예보" }[c.valueKind] || "예보"; // 오늘은 지난 시각의 실황이 섞일 수 있음
+    const label = `${md(c.date)} ${word} 최저 ${f1(c.min)}℃ · 최고 ${f1(c.max)}℃, 같은 시기 평균 최저 ${f1(c.meanMin)}℃ · 최고 ${f1(c.meanMax)}℃${fin(c.lowest) ? `, 같은 시기 가장 낮았던 최저 ${c.lowest}℃` : ""}.`;
     const o = svgOpen(width, 74, label);
     let s = o.s;
     const row = (y, a, b, name, fc) => {
@@ -103,11 +104,11 @@
       s += fc ? `<rect x="${x(a)}" y="${y - 6}" width="${Math.max(2, x(b) - x(a))}" height="12" rx="6" fill="#e8f1ff" stroke="${C.fc}" stroke-width="2" stroke-dasharray="4 3"/>` : `<rect x="${x(a)}" y="${y - 6}" width="${Math.max(2, x(b) - x(a))}" height="12" rx="6" fill="#b9c6d8"/>`;
       s += `<text x="${x(a) - 3}" y="${y + 4}" font-size="11" text-anchor="end" font-weight="${fc ? 700 : 400}">${f1(a)}</text><text x="${x(b) + 3}" y="${y + 4}" font-size="11" font-weight="${fc ? 700 : 400}">${f1(b)}</text>`;
     };
-    row(18, c.min, c.max, `${md(c.date)} 예보`, true);
+    row(18, c.min, c.max, `${md(c.date)} ${word}`, true);
     row(44, c.meanMin, c.meanMax, "평균", false);
     if (fin(c.lowest)) s += `<line x1="${x(c.lowest)}" x2="${x(c.lowest)}" y1="34" y2="54" stroke="${C.obs}" stroke-width="1.5"/><text x="${clamp(x(c.lowest), 2, width - 2)}" y="68" font-size="10" text-anchor="${x(c.lowest) < 110 ? "start" : x(c.lowest) > width - 110 ? "end" : "middle"}" fill="${C.muted}">같은 시기 가장 낮은 최저 ${c.lowest}℃${c.lowestDate ? `(${c.lowestDate.slice(0, 4)})` : ""}</text>`;
     s += `</svg>`;
-    return fig(s, `${legend("fc")}<span class="vz-key"><i class="k-mean2"></i>${c.range ? `${esc(c.range)}년 ` : ""}같은 시기 평균(관측${c.N ? ` ${c.N}개` : ""})</span>${fin(c.d) ? `<span class="vz-key">예보 일교차 ${f1(c.d)}℃${fin(c.meanD) ? ` · 평균 ${f1(c.meanD)}℃` : ""}</span>` : ""}`, "vz-range");
+    return fig(s, `${legend("fc")}<span class="vz-key"><i class="k-mean2"></i>${c.range ? `${esc(c.range)}년 ` : ""}같은 시기 평균(관측${c.N ? ` ${c.N}개` : ""})</span>${fin(c.d) ? `<span class="vz-key">${word} 일교차 ${f1(c.d)}℃${fin(c.meanD) ? ` · 평균 ${f1(c.meanD)}℃` : ""}</span>` : ""}`, "vz-range");
   }
 
   // ---------------------------------------------------------------- 4) 시간 선(T03 강조 구간, N01 25℃ 선): 관측 실선·예보 점선, 결측은 끊김

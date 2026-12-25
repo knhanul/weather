@@ -178,6 +178,16 @@ test("T01·T02: 예보 일교차·최저기온(예보값 — 기록이라 하지
   const big = CATALOG.T01(base(w, { days: [{ date: "2026-10-18", max: 25, min: 5, maxBase: "2026-10-17 14:00:00", minBase: "2026-10-17 14:00:00" }] }));
   assert.equal(big.fired, true);
   assert.equal(big.cand.facts.state, "big");
+  assert.match(big.cand.title + big.cand.text, /예보/);
+  // 오늘 이미 지난 최고는 '예보'라고 하지 않음
+  const today = CATALOG.T01(base(w, { days: [{ date: "2026-10-17", max: 25, min: 5, maxKind: "obs", minKind: "obs", maxSource: "초단기실황", minSource: "초단기실황" }] }));
+  assert.equal(today.cand.kind, "관측");
+  assert.doesNotMatch(today.cand.title + today.cand.text + today.cand.basis, /예보/);
+  // 오늘 밤이 가장 추운 날에도 '오늘 아침' 이야기는 아침 최저로
+  const morning = (morningMin) => CATALOG.T02(base(w, { nowW: "2026-10-17 07:10", hour: 7, days: [{ date: "2026-10-17", max: 18, min: 2, morningMin }] }));
+  assert.equal(morning(11.5).fired, false);
+  assert.equal(morning(null).fired, false);
+  assert.equal(morning(4).cand.facts.min, 4);
   const cold = CATALOG.T02(base(w, { days: [{ date: "2026-10-18", max: 18, min: 4, minBase: "2026-10-17 14:00:00" }] }));
   assert.equal(cold.fired, true);
   assert.doesNotMatch(cold.cand.title + cold.cand.text, /기록(?!으로 말하지)/);

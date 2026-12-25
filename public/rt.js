@@ -153,7 +153,7 @@
   function dayCard(d, ids) {
     const it = [["max", "최고기온"], ["min", "최저기온"]].map(([k, l]) => {
       const x = d.day[k];
-      return `<div class="rt-day-i"><h3>오늘 ${l} <span class="rt-badge fc">예보</span></h3><p class="rt-big">${x.value == null ? "예보 없음" : `${x.value}℃`}</p><ul>${x.compare.filter((p) => ids.includes(p.id)).map((p) => `<li>${esc(p.label)} <small>${esc(p.range)}</small>: ${p.mean == null ? esc(p.statusText) : `${p.mean}℃${x.value == null ? "" : ` (${sg(p.diff)})`}`}</li>`).join("")}</ul><p class="rt-note">${x.base ? `단기예보 ${esc(x.base.slice(5, 16))} 발표` : "이 날짜의 최고·최저 예보가 저장된 발표가 없습니다"} · 비교: 공식 일자료 ${l}</p></div>`;
+      return `<div class="rt-day-i"><h3>오늘 ${l} <span class="rt-badge ${x.kind === "obs" ? "ok" : "fc"}">${x.kind === "obs" ? "실황" : "예보"}</span></h3><p class="rt-big">${x.value == null ? "자료 없음" : `${x.value}℃`}</p><ul>${x.compare.filter((p) => ids.includes(p.id)).map((p) => `<li>${esc(p.label)} <small>${esc(p.range)}</small>: ${p.mean == null ? esc(p.statusText) : `${p.mean}℃${x.value == null ? "" : ` (${sg(p.diff)})`}`}</li>`).join("")}</ul><p class="rt-note">${x.base ? `${esc(x.source)} ${esc(x.base.slice(5, 16))}${x.kind === "obs" ? "" : " 발표"}` : "이 날짜의 최고·최저 예보가 저장된 발표가 없습니다"} · 비교: 공식 일자료 ${l}</p></div>`;
     }).join("");
     return `<section class="card rt-day"><h2>오늘 최고·최저기온</h2><div class="rt-day-g">${it}</div></section>`;
   }

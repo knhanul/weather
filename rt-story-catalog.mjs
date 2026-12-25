@@ -85,12 +85,12 @@ export const TPL = {
     { id: "c", title: "바람 부는 {dayPart} — 체감은 더 쌀쌀할 수 있어요", text: "{hour}시 풍속 {ws}m/s, 이맘때 같은 시각 평균 {mean}m/s(과거 자료 {N}개).{rangeNote}" },
   ],
   T01: [
-    { id: "a", title: "{dayWord}은 낮과 밤 기온 차가 커요", when: (f) => f.state === "big", text: "{dayWord} 최고 {max}℃·최저 {min}℃ 예보, 일교차 {d}℃. 같은 시기 일교차 평균은 {mean}℃이고, 과거 자료 {N}개 중 이보다 컸던 날은 {hiPct}%예요." },
-    { id: "b", title: "{dayWord} 아침저녁엔 겉옷이 필요해요", when: (f) => f.state === "big", text: "일교차 {d}℃(최고 {max}℃, 최저 {min}℃ 예보) — 이맘때 평균 일교차 {mean}℃보다 커요." },
-    { id: "c", title: "{dayWord}, 일교차 {d}℃ 예보", when: (f) => f.state === "big", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 높은 쪽 {hiPct}%예요(과거 자료 {N}개)." },
-    { id: "d", title: "{dayWord}은 하루 종일 기온이 비슷해요", when: (f) => f.state === "small", text: "{dayWord} 최고 {max}℃·최저 {min}℃ 예보, 일교차 {d}℃. 같은 시기 평균 일교차 {mean}℃보다 작고, 과거 자료 {N}개 중 이보다 작았던 날은 {loPct}%예요." },
-    { id: "e", title: "{dayWord}은 낮과 밤 기온 차가 작아요", when: (f) => f.state === "small", text: "일교차 {d}℃(최고 {max}℃, 최저 {min}℃ 예보) — 이맘때 평균 {mean}℃보다 작아요." },
-    { id: "f", title: "{dayWord}, 일교차 {d}℃ 예보", when: (f) => f.state === "small", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 낮은 쪽 {loPct}%예요(과거 자료 {N}개)." },
+    { id: "a", title: "{dayWord}은 낮과 밤 기온 차가 커요", when: (f) => f.state === "big", text: "{dayWord} 최고 {max}℃·최저 {min}℃ {from}, 일교차 {d}℃. 같은 시기 일교차 평균은 {mean}℃이고, 과거 자료 {N}개 중 이보다 컸던 날은 {hiPct}%예요." },
+    { id: "b", title: "{dayWord} 아침저녁엔 겉옷이 필요해요", when: (f) => f.state === "big", text: "일교차 {d}℃(최고 {max}℃, 최저 {min}℃ {from}) — 이맘때 평균 일교차 {mean}℃보다 커요." },
+    { id: "c", title: "{dayWord}, 일교차 {d}℃ {from}", when: (f) => f.state === "big", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 높은 쪽 {hiPct}%예요(과거 자료 {N}개)." },
+    { id: "d", title: "{dayWord}은 하루 종일 기온이 비슷해요", when: (f) => f.state === "small", text: "{dayWord} 최고 {max}℃·최저 {min}℃ {from}, 일교차 {d}℃. 같은 시기 평균 일교차 {mean}℃보다 작고, 과거 자료 {N}개 중 이보다 작았던 날은 {loPct}%예요." },
+    { id: "e", title: "{dayWord}은 낮과 밤 기온 차가 작아요", when: (f) => f.state === "small", text: "일교차 {d}℃(최고 {max}℃, 최저 {min}℃ {from}) — 이맘때 평균 {mean}℃보다 작아요." },
+    { id: "f", title: "{dayWord}, 일교차 {d}℃ {from}", when: (f) => f.state === "small", text: "최고 {max}℃·최저 {min}℃. {range}년 같은 시기(±7일) 일교차 분포에서 낮은 쪽 {loPct}%예요(과거 자료 {N}개)." },
   ],
   T02: [
     { id: "a", title: "{dayWord} 아침, 이맘때보다 {levelWord} 쌀쌀해요", when: (f) => f.levelWord, text: "{dayWord} 최저 {min}℃ 예보 — 같은 시기 최저기온 평균 {mean}℃보다 {abs}℃ 낮아요. 과거 자료 {N}개 중 낮은 쪽 {loPct}%.{nearText}" },
@@ -153,7 +153,7 @@ export const TPL = {
 export const METHOD = {
   H01: "초단기실황 습도(REH, 격자) vs ASOS 정시 습도, 같은 월일 ±7일·같은 시각. 유효한 해(창 안 값 50% 이상)가 기준 연도의 80% 이상, 표본 60개 이상일 때만 백분위. 백분위 = (낮은 값 수 + 같은 값 수/2)/표본 수. 조건: 습도 30% 이하이면서 낮은 쪽 10% 이내, 또는 85% 이상이면서 높은 쪽 10% 이내.",
   W01: "초단기실황 풍속(WSD, 격자) vs ASOS 정시 풍속, 같은 월일 ±7일·같은 시각(표본 60개 이상). 조건: 5m/s 이상이면서 높은 쪽 10% 이내.",
-  T01: "단기예보 최고·최저(TMX·TMN)의 차 vs ASOS 공식 일자료 (최고−최저) 분포, 같은 월일 ±7일(표본 60개 이상). 조건: 10℃ 이상이면서 높은 쪽 10%, 또는 5℃ 이하이면서 낮은 쪽 10%. 예보값이에요.",
+  T01: "최고·최저 예보(오늘은 지난 시각 실황 + 남은 시각 예보)의 차 vs ASOS 공식 일자료 (최고−최저) 분포, 같은 월일 ±7일(표본 60개 이상). 조건: 10℃ 이상이면서 높은 쪽 10%, 또는 5℃ 이하이면서 낮은 쪽 10%.",
   T02: "단기예보 최저(TMN) vs ASOS 공식 일자료 최저기온 분포, 같은 월일 ±7일(표본 60개 이상). 조건: 낮은 쪽 10% 이내, 또는 같은 시기 표본 최저값 +1℃ 이내. 예보값이라 기록이라고 하지 않아요.",
   R01: "공식 일자료 일강수량 0.1mm 미만이 이어진 날 수(공란 = 무강수, 행 없음 = 결측 — 결측이 끼면 연속을 모름). 같은 월일 ±7일에 끝나는 연속 일수 분포와 비교(표본 60개 이상). 조건: 7일 이상이면서 높은 쪽 10%.",
   R02: "공식 일자료 일강수량 0.1mm 이상이 이어진 날 수. 같은 월일 ±7일에 끝나는 연속 일수 분포와 비교(표본 60개 이상). 조건: 3일 이상이면서 높은 쪽 10%.",
@@ -247,15 +247,19 @@ function T01(ctx) {
   if (!out.length) return res(false, (ctx.days || []).some((d) => fin(d.max) && fin(d.min)) ? "조건 밖" : "최고·최저 예보 없음");
   out.sort((a, b) => (b.state === "big" ? Uhi(b.f.p) : Ulo(b.f.p)) - (a.state === "big" ? Uhi(a.f.p) : Ulo(a.f.p)));
   const { d, D, f, state } = out[0];
-  const facts = { ...f, state, d: D, max: d.max, min: d.min, dayWord: dayWord(d.date, ctx.ymd), date: d.date };
-  return res(true, state, make(ctx, "T01", `${ctx.sid}|T01|${d.date}|${state}`, facts, { topic: "temperature", lifeDecision: "layering", path: "stat", kind: "예보", U: state === "big" ? Uhi(f.p) : Ulo(f.p), A: state === "big" ? LV.decision : LV.info, T: timeValue({ startW: `${d.date} 00:00`, endW: `${d.date} 23:59`, nowW: ctx.nowW }), samples: f.N, minSamples: MIN_SAMPLES_RANK, material: { date: d.date, state, d: roundTo(D, 1) }, basis: `단기예보 최고(${String(d.maxBase || "").slice(0, 16)})·최저(${String(d.minBase || "").slice(0, 16)}) 발표 vs ASOS 공식 일자료`, lifeSlot: state === "big", chart: { type: "range", focus: "both", date: d.date, unit: "℃", valueKind: "fcst", max: d.max, min: d.min, meanMax: dailyCompare(ctx.store, d.date, "max")[ctx.bi ?? 0].mean, meanMin: dailyCompare(ctx.store, d.date, "min")[ctx.bi ?? 0].mean, d: D, meanD: f.mean, N: f.N, range: f.range } }));
+  // 오늘은 지난 시각의 실황이 최고·최저일 수 있다
+  const nObs = (d.maxKind === "obs") + (d.minKind === "obs"), from = ["예보", "실황·예보", "실황"][nObs];
+  const facts = { ...f, state, d: D, max: d.max, min: d.min, dayWord: dayWord(d.date, ctx.ymd), date: d.date, from };
+  return res(true, state, make(ctx, "T01", `${ctx.sid}|T01|${d.date}|${state}`, facts, { topic: "temperature", lifeDecision: "layering", path: "stat", kind: ["예보", "혼합", "관측"][nObs], U: state === "big" ? Uhi(f.p) : Ulo(f.p), A: state === "big" ? LV.decision : LV.info, T: timeValue({ startW: `${d.date} 00:00`, endW: `${d.date} 23:59`, nowW: ctx.nowW }), samples: f.N, minSamples: MIN_SAMPLES_RANK, material: { date: d.date, state, d: roundTo(D, 1) }, basis: `${d.maxSource || "단기예보"} 최고(${String(d.maxBase || "").slice(0, 16)})·${d.minSource || "단기예보"} 최저(${String(d.minBase || "").slice(0, 16)}) vs ASOS 공식 일자료`, lifeSlot: state === "big", chart: { type: "range", focus: "both", date: d.date, unit: "℃", valueKind: ["fcst", "mix", "obs"][nObs], max: d.max, min: d.min, meanMax: dailyCompare(ctx.store, d.date, "max")[ctx.bi ?? 0].mean, meanMin: dailyCompare(ctx.store, d.date, "min")[ctx.bi ?? 0].mean, d: D, meanD: f.mean, N: f.N, range: f.range } }));
 }
 function T02(ctx) {
   const R = SR.T02;
   const nowH = ctx.hour;
   // 다가오는 아침: 지금 9시 전이면 오늘, 아니면 내일
   const date = nowH < 9 ? ctx.ymd : dnToYmd(ymdToDn(ctx.ymd) + 1);
-  const d = (ctx.days || []).find((x) => x.date === date);
+  const day = (ctx.days || []).find((x) => x.date === date);
+  // 오늘 줄의 min 은 밤까지 포함한 하루 최저라, 아침 이야기에는 새벽 발표의 아침 최저를 쓴다
+  const d = day && "morningMin" in day ? { ...day, min: day.morningMin, minBase: day.morningMinBase } : day;
   if (!d || !fin(d.min)) return res(false, "최저 예보 없음");
   const cmp = dailyCompare(ctx.store, date, "min", d.min, DP(ctx, date))[ctx.bi ?? 0];
   const f = distFacts(cmp, { side: "lo", observed: false });

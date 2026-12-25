@@ -55,9 +55,10 @@ test("today: 실황이 최신, 예보는 실황 이후 시각에만, 초단기 >
   assert.equal(r.hours[20].fcstSource, "초단기예보");
   assert.equal(r.hours[20].obs, null);
   assert.equal(r.hours[5].base.r5, 15);
-  assert.equal(r.day.max.value, 21);
+  // 새벽 발표(TMX 21℃)가 아니라 지난 실황·남은 예보의 최고·최저
+  assert.deepEqual([r.day.max.value, r.day.max.kind, r.day.max.source, r.day.max.at], [17.9, "obs", "초단기실황", "2026-10-13 19:00:00"]);
   assert.equal(r.day.max.compare[0].mean, 20);
-  assert.equal(r.day.min.value, null); // 예보가 없으면 만들지 않음
+  assert.equal(r.day.min.value, 16);
   assert.ok(r.stories.length >= 1);
   assert.ok(r.stories.every((s) => !/NaN|undefined|null/.test(s.text)));
 });
@@ -98,6 +99,19 @@ test("now: today 의 앞부분과 같은 값(히어로 먼저), 없는 칸은 �
   assert.equal(n.hours, undefined);
   const n2 = (await call(api, "/api/rt/now?station=108")).body; // today 캐시에서 자른 값도 같음
   assert.deepEqual(n2.current, t.current);
+});
+test("forecast: 오늘 줄·이번 주의 최고·최저가 now 와 같고, 내일부터는 그대로 예보", async () => {
+  const api = fakes();
+  const f = (await call(api, "/api/rt/forecast?station=108")).body;
+  const n = (await call(api, "/api/rt/now?station=108")).body;
+  const [d, d1] = f.days;
+  assert.deepEqual([d.max, d.min], [n.day.max.value, n.day.min.value]);
+  assert.deepEqual([d.maxSource, d.maxKind, d.maxBase], ["초단기실황", "obs", "2026-10-13 19:00:00"]);
+  assert.equal(d.maxCmp[0].diff, n.day.max.compare[0].diff);
+  assert.equal(d.morningMin, null); // 새벽 발표가 없으면 아침 이야기에 하루 최저를 쓰지 않음
+  assert.equal(d1.maxKind, undefined);
+  const w = f.week.days.find((x) => x.date === d.date);
+  assert.deepEqual([w.max, w.min, w.source], [d.max, d.min, "초단기실황"]);
 });
 test("ETag: 같은 본문이면 304, 캐시 머리글", async () => {
   const api = fakes();
